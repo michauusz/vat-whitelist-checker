@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VatWhitelist.Core/VatWhitelist.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VatWhitelist.Core.Tests/VatWhitelist.Core.Tests.csproj" />
+  </Folder>
+</Solution>
