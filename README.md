@@ -2,7 +2,7 @@
 
 Checks many bank accounts at once against the Polish VAT white list ("biała lista podatników VAT"), on your own computer.
 
-> **Work in progress.** Checking accounts and downloading the daily list work. Reading CSV files and the user interface come next.
+> **Work in progress.** The command line version works. A local web page for people who do not use the console comes next.
 
 ## The problem
 
@@ -13,6 +13,41 @@ The Ministry also publishes the whole list every day as one file, made for bulk 
 - you give it a CSV file with tax numbers (NIP) and account numbers;
 - it tells you which accounts are on the list;
 - the numbers never leave your computer.
+
+## Usage
+
+```
+vat-whitelist check przelewy.csv
+```
+
+There is no release yet. Until then, run it from the source code: `dotnet run --project src/VatWhitelist.App -- check przelewy.csv`.
+
+The messages and the report are in Polish, because the users are Polish companies.
+
+The program reads the file, downloads the list for today (once a day) and writes `przelewy-raport-2026-12-27.csv` next to it. The report is the original table with four additional columns: the result, an explanation, the account that was checked and the date of the list. It is always separated with semicolons, because this is what Polish Excel opens correctly.
+
+| Result | Meaning |
+|---|---|
+| `NA LIŚCIE` | The account is on the white list for this NIP. |
+| `BRAK NA LIŚCIE` | Both numbers are correct, but this pair is not on the list. |
+| `BŁĘDNE DANE` | A number is missing or has a typo, so there was nothing to look for. |
+
+Useful options:
+
+| Option | Meaning |
+|---|---|
+| `--date 2026-12-24` | Check for another day. The Ministry keeps lists for about 30 days. |
+| `--output raport.csv` | Where to write the report. |
+| `--nip-column 2`, `--account-column "Rachunek odbiorcy"` | Which columns to use, by number or name, when the program cannot tell. |
+
+For scripts, the exit code is `0` when every account is listed, `2` when some payments need attention and `1` when the file could not be checked.
+
+### What files are accepted
+
+- CSV files saved by Excel, banks and accounting programs: UTF-8, UTF-16 or Windows-1250, separated with semicolons, commas, tabs or vertical bars.
+- The columns are found by their names, also when there is a title above the table. The summary shows which ones were used.
+- The file can be open in Excel.
+- Numbers can contain spaces, dashes and the `PL` prefix.
 
 ## How a check works
 
@@ -46,6 +81,9 @@ Measured on a desktop computer with a fast connection, for the list of 2026-12-2
 
 ## Design decisions
 
+- **The program asks instead of guessing.** When a file has two columns with accounts, it stops and lists them. It looks at the numbers and not only at the names, so a column called "Odbiorca" that contains other accounts is noticed too. A payment checked against the wrong account is worse than a question.
+- **Rows must not disappear.** A quotation mark that is never closed swallows the following rows of a CSV file, so it is an error with the line number. The same goes for a cell that contains the end of one row and the beginning of another.
+- **Damage done by Excel is named.** Excel turns long account numbers into `1,02E+25` and loses digits. The report says so, instead of just "invalid". The checked account is written as `PL12 3456...`, because only the letters stop Excel from doing it again.
 - **Typos are caught before the lookup.** NIP and account numbers have check digits, so a mistyped number is reported as invalid and not as "missing from the list".
 - **An unknown mask format stops the program.** Skipping it would silently report listed virtual accounts as missing.
 - **An incomplete list is never used.** A missing or empty section, an unexpected entry, a wrong checksum or a wrong date stops the program. Otherwise listed accounts would be reported as missing.
@@ -68,7 +106,7 @@ The tests use the examples from the official specification and the [official tes
 
 - [x] Checking engine
 - [x] Downloading and indexing the daily file
-- [ ] CSV input, report, command line
+- [x] CSV input, report, command line
 - [ ] Local web page
 - [ ] Optional confirmation through the official API
 
