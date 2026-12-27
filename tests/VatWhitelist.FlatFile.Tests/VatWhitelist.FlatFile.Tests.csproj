@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VatWhitelist.FlatFile\VatWhitelist.FlatFile.csproj" />
+  </ItemGroup>
+
+  <!-- The official test data is shared with the tests of the engine. -->
+  <ItemGroup>
+    <Compile Include="..\VatWhitelist.Core.Tests\OfficialSample.cs" Link="OfficialSample.cs" />
+    <Content Include="..\VatWhitelist.Core.Tests\TestData\*" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="AwesomeAssertions" />
+    <Using Include="VatWhitelist.Core" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

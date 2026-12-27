@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace VatWhitelist.Core.Tests;
@@ -18,8 +19,8 @@ internal static class OfficialSample
         return new WhitelistSnapshot(
             date,
             int.Parse(root.GetProperty("naglowek").GetProperty("liczbaTransformacji").GetString()!),
-            Strings(root, "skrotyPodatnikowCzynnych").Select(FlatFileHash.Parse),
-            Strings(root, "skrotyPodatnikowZwolnionych").Select(FlatFileHash.Parse),
+            Strings(root, "skrotyPodatnikowCzynnych").Select(hash => FlatFileHash.Parse(Encoding.UTF8.GetBytes(hash))),
+            Strings(root, "skrotyPodatnikowZwolnionych").Select(hash => FlatFileHash.Parse(Encoding.UTF8.GetBytes(hash))),
             Strings(root, "maski").Select(VirtualAccountMask.Parse));
     }
 

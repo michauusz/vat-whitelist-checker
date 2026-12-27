@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/VatWhitelist.Core/VatWhitelist.Core.csproj" />
+    <Project Path="src/VatWhitelist.FlatFile/VatWhitelist.FlatFile.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VatWhitelist.Core.Tests/VatWhitelist.Core.Tests.csproj" />
+    <Project Path="tests/VatWhitelist.FlatFile.Tests/VatWhitelist.FlatFile.Tests.csproj" />
   </Folder>
 </Solution>

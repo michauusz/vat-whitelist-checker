@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="VatWhitelist.Core.Tests" />
+    <InternalsVisibleTo Include="VatWhitelist.FlatFile.Tests" />
   </ItemGroup>
 
 </Project>

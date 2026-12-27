@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -44,14 +45,15 @@ public static class FlatFileHash
     }
 
     /// <summary>Converts a hash from the flat file (128 hex characters) to the same 16-byte form.</summary>
+    /// <remarks>Takes UTF-8 bytes, because creating a string for each of 4 million hashes would be a waste.</remarks>
     /// <exception cref="FormatException">The text is not a SHA-512 hash.</exception>
-    public static UInt128 Parse(string hex)
+    public static UInt128 Parse(ReadOnlySpan<byte> utf8Hex)
     {
-        ArgumentNullException.ThrowIfNull(hex);
+        Span<byte> hash = stackalloc byte[SHA512.HashSizeInBytes];
 
-        return hex.Length == SHA512.HashSizeInBytes * 2
-            ? ToKey(Convert.FromHexString(hex))
-            : throw new FormatException($"A SHA-512 hash has {SHA512.HashSizeInBytes * 2} hex characters, got {hex.Length}.");
+        return utf8Hex.Length == hash.Length * 2 && Convert.FromHexString(utf8Hex, hash, out _, out _) == OperationStatus.Done
+            ? ToKey(hash)
+            : throw new FormatException($"'{Encoding.UTF8.GetString(utf8Hex)}' is not a SHA-512 hash.");
     }
 
     private static UInt128 ToKey(ReadOnlySpan<byte> hash) => BinaryPrimitives.ReadUInt128BigEndian(hash);

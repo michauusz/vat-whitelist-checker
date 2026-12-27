@@ -8,7 +8,6 @@ public sealed class WhitelistSnapshot
     private readonly UInt128[] _active;
     private readonly UInt128[] _exempt;
     private readonly FrozenDictionary<string, VirtualAccountMask[]> _masksByBankCode;
-    private readonly int _hashRounds;
 
     /// <param name="date">The date from the header of the flat file. It is a part of every hash.</param>
     /// <param name="hashRounds">The number of hash rounds from the header of the flat file.</param>
@@ -25,7 +24,7 @@ public sealed class WhitelistSnapshot
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hashRounds);
 
         Date = date;
-        _hashRounds = hashRounds;
+        HashRounds = hashRounds;
         _active = ToSortedArray(active);
         _exempt = ToSortedArray(exempt);
         _masksByBankCode = masks.GroupBy(mask => mask.BankCode).ToFrozenDictionary(group => group.Key, group => group.ToArray());
@@ -33,6 +32,18 @@ public sealed class WhitelistSnapshot
 
     /// <summary>The day this list is valid for.</summary>
     public DateOnly Date { get; }
+
+    /// <summary>How many times every hash was repeated.</summary>
+    public int HashRounds { get; }
+
+    /// <summary>Hashes of active taxpayers, sorted.</summary>
+    public ReadOnlySpan<UInt128> ActiveHashes => _active;
+
+    /// <summary>Hashes of exempt taxpayers, sorted.</summary>
+    public ReadOnlySpan<UInt128> ExemptHashes => _exempt;
+
+    /// <summary>Masks of virtual accounts, of all banks.</summary>
+    public IEnumerable<VirtualAccountMask> Masks => _masksByBankCode.Values.SelectMany(masks => masks);
 
     /// <summary>Checks whether the account is on the list for this NIP.</summary>
     public WhitelistCheck Check(Nip nip, BankAccount account)
@@ -62,7 +73,7 @@ public sealed class WhitelistSnapshot
 
     private TaxpayerStatus Find(Nip nip, string account)
     {
-        var hash = FlatFileHash.Compute(Date, nip, account, _hashRounds);
+        var hash = FlatFileHash.Compute(Date, nip, account, HashRounds);
 
         if (Array.BinarySearch(_active, hash) >= 0)
         {

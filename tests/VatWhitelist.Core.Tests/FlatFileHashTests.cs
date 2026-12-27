@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace VatWhitelist.Core.Tests;
 
@@ -20,7 +21,7 @@ public class FlatFileHashTests
     {
         var hash = FlatFileHash.Compute(SpecificationDate, Nip.FromTrustedDigits(nip), account, rounds: 5000);
 
-        hash.Should().Be(FlatFileHash.Parse(expected));
+        hash.Should().Be(FlatFileHash.Parse(Encoding.UTF8.GetBytes(expected)));
     }
 
     [Fact]
@@ -57,7 +58,7 @@ public class FlatFileHashTests
     {
         var hex = "000102030405060708090a0b0c0d0e0f" + new string('f', 96);
 
-        FlatFileHash.Parse(hex).Should().Be(new UInt128(0x0001020304050607, 0x08090a0b0c0d0e0f));
+        FlatFileHash.Parse(Encoding.UTF8.GetBytes(hex)).Should().Be(new UInt128(0x0001020304050607, 0x08090a0b0c0d0e0f));
     }
 
     [Theory]
@@ -65,7 +66,7 @@ public class FlatFileHashTests
     [InlineData("abcd")]
     public void Parse_WrongLength_Throws(string hex)
     {
-        var act = () => FlatFileHash.Parse(hex);
+        var act = () => FlatFileHash.Parse(Encoding.UTF8.GetBytes(hex));
 
         act.Should().Throw<FormatException>();
     }
@@ -73,7 +74,7 @@ public class FlatFileHashTests
     [Fact]
     public void Parse_NotHex_Throws()
     {
-        var act = () => FlatFileHash.Parse(new string('g', 128));
+        var act = () => FlatFileHash.Parse(Encoding.UTF8.GetBytes(new string('g', 128)));
 
         act.Should().Throw<FormatException>();
     }
