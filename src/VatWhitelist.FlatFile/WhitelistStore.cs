@@ -13,7 +13,10 @@ public sealed class WhitelistStore(FlatFileDownloader downloader, FlatFileOption
 
     /// <exception cref="FlatFileUnavailableException">The list could not be downloaded.</exception>
     /// <exception cref="InvalidDataException">The downloaded list is damaged or has an unknown format.</exception>
-    public async Task<WhitelistSnapshot> GetAsync(DateOnly date, CancellationToken cancellationToken = default)
+    public async Task<WhitelistSnapshot> GetAsync(
+        DateOnly date,
+        CancellationToken cancellationToken = default,
+        IProgress<ListProgress>? progress = null)
     {
         Directory.CreateDirectory(options.CacheDirectory);
 
@@ -27,7 +30,8 @@ public sealed class WhitelistStore(FlatFileDownloader downloader, FlatFileOption
         var archivePath = PathFor(date, $"-{Guid.NewGuid():N}{TemporaryExtension}");
         try
         {
-            await downloader.DownloadAsync(date, archivePath, cancellationToken);
+            await downloader.DownloadAsync(date, archivePath, cancellationToken, progress);
+            progress?.Report(new ListProgress(ListStep.Preparing));
             var snapshot = FlatFileArchive.Read(archivePath, cancellationToken);
 
             // The date is a part of every hash. With a wrong one, no account would be found.

@@ -5,7 +5,7 @@ namespace VatWhitelist.FlatFile;
 /// <summary>
 /// File operations that survive antivirus and backup programs, which like to open every new file for a moment.
 /// </summary>
-internal static class LocalFile
+public static class LocalFile
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(4);
 

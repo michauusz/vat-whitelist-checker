@@ -8,13 +8,17 @@ public sealed class FlatFileDownloader(HttpClient http, FlatFileOptions options)
 {
     /// <summary>Saves the archive under the given path. Temporary failures are retried from the beginning.</summary>
     /// <exception cref="FlatFileUnavailableException">The list is not there, or the server does not want to send it.</exception>
-    public async Task DownloadAsync(DateOnly date, string path, CancellationToken cancellationToken = default)
+    public async Task DownloadAsync(
+        DateOnly date,
+        string path,
+        CancellationToken cancellationToken = default,
+        IProgress<ListProgress>? progress = null)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                await DownloadOnceAsync(date, path, cancellationToken);
+                await DownloadOnceAsync(date, path, progress, cancellationToken);
                 return;
             }
             catch (Exception e) when (IsTemporary(e, cancellationToken))
@@ -33,7 +37,11 @@ public sealed class FlatFileDownloader(HttpClient http, FlatFileOptions options)
         }
     }
 
-    private async Task DownloadOnceAsync(DateOnly date, string path, CancellationToken cancellationToken)
+    private async Task DownloadOnceAsync(
+        DateOnly date,
+        string path,
+        IProgress<ListProgress>? progress,
+        CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(AddressOf(date), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         switch (response.StatusCode)
@@ -56,7 +64,13 @@ public sealed class FlatFileDownloader(HttpClient http, FlatFileOptions options)
 
         await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
         await using var target = LocalFile.WhenFree(() => File.Create(path));
-        await CopyAsync(source, target, options.StallTimeout, cancellationToken);
+        var total = response.Content.Headers.ContentLength;
+        await CopyAsync(
+            source,
+            target,
+            options.StallTimeout,
+            downloaded => progress?.Report(new ListProgress(ListStep.Downloading, downloaded, total)),
+            cancellationToken);
     }
 
     /// <summary>
@@ -67,10 +81,13 @@ public sealed class FlatFileDownloader(HttpClient http, FlatFileOptions options)
         Stream source,
         Stream target,
         TimeSpan stallTimeout,
+        Action<long> onProgress,
         CancellationToken cancellationToken)
     {
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var buffer = new byte[80 * 1024];
+        var copied = 0L;
+        onProgress(copied);
 
         while (true)
         {
@@ -99,6 +116,8 @@ public sealed class FlatFileDownloader(HttpClient http, FlatFileOptions options)
             }
 
             await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            copied += read;
+            onProgress(copied);
         }
     }
 

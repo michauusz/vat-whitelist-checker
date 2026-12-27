@@ -119,6 +119,7 @@ public sealed class FlatFileDownloaderTests : IDisposable
             new MemoryStream(Archive),
             new TargetStream(() => throw new IOException("There is not enough space on the disk.")),
             stallTimeout: TimeSpan.FromSeconds(30),
+            onProgress: _ => { },
             TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<IOException>().WithMessage("*not enough space*");
@@ -131,6 +132,7 @@ public sealed class FlatFileDownloaderTests : IDisposable
             new MemoryStream(Archive[..1000]),
             new TargetStream(() => Task.Delay(1500)),
             stallTimeout: TimeSpan.FromSeconds(1),
+            onProgress: _ => { },
             TestContext.Current.CancellationToken);
 
         await act.Should().NotThrowAsync();

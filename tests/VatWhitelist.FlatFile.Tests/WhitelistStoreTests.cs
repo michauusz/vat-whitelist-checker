@@ -146,7 +146,22 @@ public sealed class WhitelistStoreTests : IDisposable
         _folder.FileNames.Should().Equal(OfficialIndex);
     }
 
-    private async Task<WhitelistSnapshot> GetAsync(FakeServer server, int keptLists = 5)
+    [Fact]
+    public async Task Get_Progress_CoversTheWholeDownloadAndThePreparation()
+    {
+        var archive = TestArchive.Create();
+        var progress = new ProgressLog();
+
+        await GetAsync(new FakeServer(FakeServer.Sends(archive)), progress: progress);
+        await GetAsync(new FakeServer(), progress: progress);
+
+        progress.Reports.Should().Equal(
+            new ListProgress(ListStep.Downloading, 0, archive.Length),
+            new ListProgress(ListStep.Downloading, archive.Length, archive.Length),
+            new ListProgress(ListStep.Preparing));
+    }
+
+    private async Task<WhitelistSnapshot> GetAsync(FakeServer server, int keptLists = 5, IProgress<ListProgress>? progress = null)
     {
         var options = new FlatFileOptions
         {
@@ -157,7 +172,7 @@ public sealed class WhitelistStoreTests : IDisposable
         using var http = new HttpClient(server, disposeHandler: false);
 
         return await new WhitelistStore(new FlatFileDownloader(http, options), options)
-            .GetAsync(OfficialSample.RealDate, TestContext.Current.CancellationToken);
+            .GetAsync(OfficialSample.RealDate, TestContext.Current.CancellationToken, progress);
     }
 
     private void CreateFiles(params string[] names)
@@ -166,5 +181,12 @@ public sealed class WhitelistStoreTests : IDisposable
         {
             File.WriteAllText(_folder[name], string.Empty);
         }
+    }
+
+    private sealed class ProgressLog : IProgress<ListProgress>
+    {
+        public List<ListProgress> Reports { get; } = [];
+
+        public void Report(ListProgress value) => Reports.Add(value);
     }
 }

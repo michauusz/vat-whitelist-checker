@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="VatWhitelist.App.Tests" />
     <InternalsVisibleTo Include="VatWhitelist.Core.Tests" />
     <InternalsVisibleTo Include="VatWhitelist.FlatFile.Tests" />
   </ItemGroup>
