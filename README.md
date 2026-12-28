@@ -2,7 +2,7 @@
 
 Checks many bank accounts at once against the Polish VAT white list ("biała lista podatników VAT"), on your own computer.
 
-> **Work in progress.** The command line version works. A local web page for people who do not use the console comes next.
+> **Work in progress.** The local page and the command line version work. A ready program to download comes next.
 
 ## The problem
 
@@ -16,13 +16,21 @@ The Ministry also publishes the whole list every day as one file, made for bulk 
 
 ## Usage
 
+There is no release yet. Until then, run it from the source code with the .NET 10 SDK. The messages and the report are in Polish, because the users are Polish companies.
+
+### Page in the browser
+
 ```
-vat-whitelist check przelewy.csv
+dotnet run --project src/VatWhitelist.App
 ```
 
-There is no release yet. Until then, run it from the source code: `dotnet run --project src/VatWhitelist.App -- check przelewy.csv`.
+The program opens a page where you choose a file and a date, see the progress and download the report. When it cannot tell which column to check, it asks. The page works only on this computer and only until the program is closed. Close its tab too when you are done: another program could later use the same port, and an old tab would send a file to it.
 
-The messages and the report are in Polish, because the users are Polish companies.
+### Command line
+
+```
+dotnet run --project src/VatWhitelist.App -- check przelewy.csv
+```
 
 The program reads the file, downloads the list for today (once a day) and writes `przelewy-raport-2026-12-27.csv` next to it. The report is the original table with four additional columns: the result, an explanation, the account that was checked and the date of the list. It is always separated with semicolons, because this is what Polish Excel opens correctly.
 
@@ -87,6 +95,10 @@ Measured on a desktop computer with a fast connection, for the list of 2026-12-2
 - **Typos are caught before the lookup.** NIP and account numbers have check digits, so a mistyped number is reported as invalid and not as "missing from the list".
 - **An unknown mask format stops the program.** Skipping it would silently report listed virtual accounts as missing.
 - **An incomplete list is never used.** A missing or empty section, an unexpected entry, a wrong checksum or a wrong date stops the program. Otherwise listed accounts would be reported as missing.
+- **The page has a secret address.** It listens only on `127.0.0.1`, but that is not enough: other users of a shared Windows server and scripts of other websites can reach it too. Every address therefore starts with a random key that changes with every start. Without it, the answer is always "not found".
+- **Payments stay in memory.** ASP.NET Core writes larger uploads to the temporary folder by default, and this is turned off. The file is forgotten right after the check, only the ten newest reports are kept until the program ends.
+- **The page is plain HTML, CSS and JavaScript** built into the program. It loads nothing from the internet, and the browser is told to block everything that is not its own.
+- **Two checks share one download.** The second one waits and then finds the list on the disk. A list that is already there does not wait for anything.
 - **Refusals are not retried.** Server and network errors are retried twice. "Not found" and "too many requests" are final, because the answer will not change in a few seconds.
 - **The index replaces the old file in one step.** It is written under a temporary name and has its own checksum, so a crash cannot leave a half-written list behind.
 - **Files in use are normal.** Antivirus programs open every new file for a moment, so the program waits for a few seconds instead of throwing away a finished download.
@@ -107,7 +119,7 @@ The tests use the examples from the official specification and the [official tes
 - [x] Checking engine
 - [x] Downloading and indexing the daily file
 - [x] CSV input, report, command line
-- [ ] Local web page
+- [x] Local web page
 - [ ] Optional confirmation through the official API
 
 This project is not affiliated with the Ministry of Finance.
