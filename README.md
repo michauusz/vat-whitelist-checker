@@ -2,11 +2,13 @@
 
 Checks many bank accounts at once against the Polish VAT white list ("biała lista podatników VAT"), on your own computer.
 
-> **Work in progress.** The local page and the command line version work. A ready program to download comes next.
+[Instrukcja po polsku](README.pl.md)
+
+![The result for eight payments. The data in the picture is invented.](docs/page.png)
 
 ## The problem
 
-Before paying an invoice, a Polish company should check that the seller's bank account is on the white list published by the Ministry of Finance. The official website checks one company at a time, and the official API has daily limits.
+A Polish company that pays an invoice above 15,000 PLN to an account outside the Ministry of Finance's white list can become liable for the seller's unpaid VAT ([details and sources, in Polish](README.pl.md#po-co-to-sprawdzać)). So the accounts have to be checked before every batch of transfers. The official website checks one company at a time, and the official API has daily limits.
 
 The Ministry also publishes the whole list every day as one file, made for bulk checks. It contains only hashes, so it needs a program to be useful. This is that program:
 
@@ -16,20 +18,18 @@ The Ministry also publishes the whole list every day as one file, made for bulk 
 
 ## Usage
 
-There is no release yet. Until then, run it from the source code with the .NET 10 SDK. The messages and the report are in Polish, because the users are Polish companies.
+Download the newest archive from [Releases](https://github.com/michauusz/vat-whitelist-checker/releases), unpack it and run `vat-whitelist.exe`. It is one file for 64-bit Windows and needs no installation. It is not signed, so Windows and antivirus programs may warn about it, and the first start can take up to a minute.
+
+The messages and the report are in Polish, because the users are Polish companies.
 
 ### Page in the browser
 
-```
-dotnet run --project src/VatWhitelist.App
-```
-
-The program opens a page where you choose a file and a date, see the progress and download the report. When it cannot tell which column to check, it asks. The page works only on this computer and only until the program is closed. Close its tab too when you are done: another program could later use the same port, and an old tab would send a file to it.
+Start the program without a command. It opens a page where you choose a file and a date, see the progress and download the report. When it cannot tell which column to check, it asks. The page works only on this computer and only until the program is closed. Close its tab too when you are done: another program could later use the same port, and an old tab would send a file to it.
 
 ### Command line
 
 ```
-dotnet run --project src/VatWhitelist.App -- check przelewy.csv
+vat-whitelist check przelewy.csv
 ```
 
 The program reads the file, downloads the list for today (once a day) and writes `przelewy-raport-2026-12-27.csv` next to it. The report is the original table with four additional columns: the result, an explanation, the account that was checked and the date of the list. It is always separated with semicolons, because this is what Polish Excel opens correctly.
@@ -109,10 +109,15 @@ Measured on a desktop computer with a fast connection, for the list of 2026-12-2
 Requires the .NET 10 SDK.
 
 ```
+dotnet run --project src/VatWhitelist.App
 dotnet test --solution VatWhitelist.slnx
 ```
 
 The tests use the examples from the official specification and the [official test data](tests/VatWhitelist.Core.Tests/TestData/README.md). They do not connect to the Ministry's server.
+
+## Releasing
+
+Pushing a tag like `v0.1.0` runs the tests on Windows, builds the archive with [build/package.ps1](build/package.ps1) and creates a draft on GitHub. A person checks it and publishes it. The archive contains the program, its licence and the [licences of the included libraries](THIRD-PARTY-NOTICES.txt).
 
 ## Status
 
@@ -120,6 +125,7 @@ The tests use the examples from the official specification and the [official tes
 - [x] Downloading and indexing the daily file
 - [x] CSV input, report, command line
 - [x] Local web page
+- [ ] Release for Windows
 - [ ] Optional confirmation through the official API
 
 This project is not affiliated with the Ministry of Finance.
