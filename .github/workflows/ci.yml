@@ -18,7 +18,12 @@ env:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Users have Windows, and it treats open files differently than Linux.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
 
     steps:
