@@ -226,6 +226,19 @@ public sealed class CommandLineAppTests : IDisposable
         server.Requests.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("NIP;Konto;Konto 2\n1;2;3", "--account-column 3", "--nip-column")]
+    [InlineData("NIP 1;NIP 2;Konto\n1;2;3", "--nip-column 2", "--account-column")]
+    [InlineData("Firma;Kwota\nA;1", "--nip-column 2 --account-column 3", "zzz")]
+    public async Task Check_ColumnsNotObvious_SaysWhichOptionToUse(string file, string option, string notNeeded)
+    {
+        SaveFile(file);
+
+        (await RunAsync()).Should().Be(1);
+
+        _error.ToString().Should().Contain(option).And.Contain("Kolumny w pliku: 1 „").And.NotContain(notNeeded);
+    }
+
     [Fact]
     public async Task Check_MissingFile_IsExplained()
     {
@@ -351,7 +364,7 @@ public sealed class CommandLineAppTests : IDisposable
         using var http = new HttpClient(server ?? CreateServer(), disposeHandler: false);
         string[] dateOption = date is null ? [] : ["--date", date];
 
-        return await new CommandLineApp(_output, _error, http, clock ?? TimeProvider.System).RunAsync(
+        return await new CommandLineApp(_output, _error, http, clock ?? TimeProvider.System, _ => { }).RunAsync(
             ["check", _folder["przelewy.csv"], "--data-folder", _folder["lists"], .. dateOption, .. options ?? []],
             cancellationToken ?? TestContext.Current.CancellationToken);
     }

@@ -31,16 +31,19 @@ public class PaymentColumnsTests
     }
 
     [Theory]
-    [InlineData("NIP;Rachunek nadawcy;Rachunek odbiorcy", "--account-column 3")]
-    [InlineData("NIP;Konto;Konto 2", "--account-column 3")]
-    [InlineData("NIP;Rachunek nadawcy;Nr rach. odbiorcy (26 cyfr)", "--account-column 3")]
-    [InlineData("NIP nabywcy;NIP sprzedawcy;Konto", "--nip-column 2")]
-    [InlineData("NIP nabywcy;\"NIP\nsprzedawcy\";Konto", "--nip-column 2")]
-    public void Find_SeveralMatchingNames_AsksInsteadOfGuessing(string header, string hint)
+    [InlineData("NIP;Rachunek nadawcy;Rachunek odbiorcy", null, 3)]
+    [InlineData("NIP;Konto;Konto 2", null, 3)]
+    [InlineData("NIP;Rachunek nadawcy;Nr rach. odbiorcy (26 cyfr)", null, 3)]
+    [InlineData("NIP nabywcy;NIP sprzedawcy;Konto", 2, null)]
+    [InlineData("NIP nabywcy;\"NIP\nsprzedawcy\";Konto", 2, null)]
+    public void Find_SeveralMatchingNames_AsksInsteadOfGuessing(string header, int? exampleNip, int? exampleAccount)
     {
         var act = () => Find($"{header}\n1;2;3");
 
-        act.Should().Throw<InputException>().WithMessage($"*kilka kolumn*{hint}");
+        var question = act.Should().Throw<ColumnChoiceException>().WithMessage("*kilka kolumn*").Which;
+        question.ExampleNip.Should().Be(exampleNip);
+        question.ExampleAccount.Should().Be(exampleAccount);
+        question.Columns.Select(column => column.Number).Should().Equal(1, 2, 3);
     }
 
     [Theory]
@@ -88,7 +91,7 @@ public class PaymentColumnsTests
     {
         var act = () => Find($"NIP;1810004094;Rachunek;{OtherAccount}\nLp;Nazwa;NIP;Konto\n1;A;{Payment}");
 
-        act.Should().Throw<InputException>().WithMessage("*--nip-column*");
+        act.Should().Throw<ColumnChoiceException>();
     }
 
     [Theory]
@@ -162,7 +165,7 @@ public class PaymentColumnsTests
     {
         var act = () => Find(text);
 
-        act.Should().Throw<InputException>().WithMessage("*--nip-column*Kolumny w pliku: 1 *");
+        act.Should().Throw<ColumnChoiceException>().WithMessage("Nie wiem*").Which.Columns.Should().HaveCountGreaterThan(1);
     }
 
     [Fact]

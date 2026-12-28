@@ -43,7 +43,7 @@ public sealed record CsvTable(char Separator, IReadOnlyList<CsvRow> Rows)
         var end = text.IndexOf('\n', StringComparison.Ordinal);
         var line = end < 0 ? text : text[..end].TrimEnd('\r');
 
-        return line.Length == 5 && line.StartsWith("sep=", StringComparison.OrdinalIgnoreCase)
+        return line.Length == 5 && line.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && KnownSeparators.Contains(line[4])
             ? (line[4], end < 0 ? string.Empty : text[(end + 1)..])
             : null;
     }

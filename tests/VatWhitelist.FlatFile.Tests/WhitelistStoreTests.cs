@@ -147,6 +147,24 @@ public sealed class WhitelistStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Get_ListOnTheDisk_DoesNotWaitForAnotherDownload()
+    {
+        await GetAsync(new FakeServer(FakeServer.Sends(TestArchive.Create())));
+        var options = new FlatFileOptions { CacheDirectory = _folder.Path, RetryDelays = [] };
+        using var http = new HttpClient(new FakeServer(FakeServer.NeverAnswers));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var store = new WhitelistStore(new FlatFileDownloader(http, options), options);
+        var download = store.GetAsync(OfficialSample.RealDate.AddDays(1), stop.Token);
+
+        var ready = await store.GetAsync(OfficialSample.RealDate, stop.Token).WaitAsync(TimeSpan.FromSeconds(30), stop.Token);
+
+        TestArchive.ShouldBeTheOfficialList(ready);
+        download.IsCompleted.Should().BeFalse();
+        await stop.CancelAsync();
+        await FluentActions.Awaiting(() => download).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task Get_Progress_CoversTheWholeDownloadAndThePreparation()
     {
         var archive = TestArchive.Create();

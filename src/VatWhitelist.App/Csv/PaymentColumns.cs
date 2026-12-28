@@ -104,12 +104,12 @@ public sealed partial record PaymentColumns(int NipColumn, int AccountColumn, in
 
             if (nips.Count > 1 && accounts.Count > 0)
             {
-                throw SeveralNips(row, nips);
+                throw SeveralNips(table, row, nips);
             }
 
             if (accounts.Count > 1 && nips.Count > 0)
             {
-                throw SeveralAccounts(row, accounts);
+                throw SeveralAccounts(table, row, accounts);
             }
         }
 
@@ -145,7 +145,7 @@ public sealed partial record PaymentColumns(int NipColumn, int AccountColumn, in
 
         if (others.Count > 0)
         {
-            throw SeveralAccounts(columns.NamesRow(table), [columns.AccountColumn, .. others]);
+            throw SeveralAccounts(table, columns.NamesRow(table), [columns.AccountColumn, .. others]);
         }
     }
 
@@ -162,7 +162,7 @@ public sealed partial record PaymentColumns(int NipColumn, int AccountColumn, in
 
         if (others.Count > 0)
         {
-            throw SeveralNips(columns.NamesRow(table), [columns.NipColumn, .. others]);
+            throw SeveralNips(table, columns.NamesRow(table), [columns.NipColumn, .. others]);
         }
     }
 
@@ -211,23 +211,27 @@ public sealed partial record PaymentColumns(int NipColumn, int AccountColumn, in
 
     private static string[] Words(string cell) => NotLetters.Split(cell);
 
-    private static InputException SeveralNips(CsvRow names, List<int> columns) => Several(names, columns, "z NIP-em", "--nip-column");
+    private static ColumnChoiceException SeveralNips(CsvTable table, CsvRow names, List<int> columns) =>
+        new($"W pliku jest kilka kolumn z NIP-em: {Describe(names, columns.Order())}.", AllColumns(table, names), columns.Max() + 1, null);
 
-    private static InputException SeveralAccounts(CsvRow names, List<int> columns) => Several(names, columns, "z kontem", "--account-column");
+    private static ColumnChoiceException SeveralAccounts(CsvTable table, CsvRow names, List<int> columns) =>
+        new($"W pliku jest kilka kolumn z kontem: {Describe(names, columns.Order())}.", AllColumns(table, names), null, columns.Max() + 1);
 
-    private static InputException Several(CsvRow names, List<int> columns, string what, string option) =>
-        new($"W pliku jest kilka kolumn {what}: {Describe(names, columns.Order())}. Podaj numer tej, którą sprawdzić, na przykład: {option} {columns.Max() + 1}");
-
-    private static InputException NotFound(CsvTable table)
+    private static ColumnChoiceException NotFound(CsvTable table)
     {
         var widest = table.Rows.Take(CsvTable.RowsWithBeginning).MaxBy(row => row.Cells.Count)!;
-        var columns = Describe(widest, Enumerable.Range(0, widest.Cells.Count));
-        return new InputException($"Nie wiem, w których kolumnach są NIP i konto. Wskaż je, na przykład: --nip-column 2 --account-column 3. Kolumny w pliku: {columns}.");
+        var columns = AllColumns(table, widest);
+        return new ColumnChoiceException("Nie wiem, w których kolumnach są NIP i konto.", columns, exampleNip: 2, exampleAccount: 3);
     }
+
+    private static List<ColumnName> AllColumns(CsvTable table, CsvRow names) =>
+        [.. Enumerable.Range(0, table.Rows.Max(row => row.Cells.Count)).Select(column => new ColumnName(column + 1, NameIn(names, column)))];
 
     private static string Describe(CsvRow row, IEnumerable<int> columns) => string.Join(", ", columns.Select(column => Describe(row, column)));
 
-    private static string Describe(CsvRow row, int column) => $"{column + 1} „{row[column].Trim().ReplaceLineEndings(" ")}”";
+    private static string Describe(CsvRow row, int column) => $"{column + 1} „{NameIn(row, column)}”";
+
+    private static string NameIn(CsvRow row, int column) => row[column].Trim().ReplaceLineEndings(" ");
 
     private CsvRow NamesRow(CsvTable table) => table.Rows[HeaderRow ?? FirstDataRow];
 

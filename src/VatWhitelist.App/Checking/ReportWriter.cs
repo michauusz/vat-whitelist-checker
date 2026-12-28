@@ -18,15 +18,14 @@ public static class ReportWriter
     /// <summary>Uses UTF-8 with a signature, because without it Excel shows wrong Polish letters.</summary>
     public static void Write(
         Stream target,
-        CsvTable table,
-        PaymentColumns columns,
+        PaymentFile file,
         IReadOnlyList<CheckedPayment> payments,
         DateOnly listDate)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(payments);
 
+        var (table, columns) = file;
         using var text = new StreamWriter(target, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
         using var csv = new CsvWriter(text, new CsvConfiguration(CultureInfo.InvariantCulture) { Delimiter = Separator });
 
@@ -46,6 +45,13 @@ public static class ReportWriter
 
             csv.NextRecord();
         }
+    }
+
+    /// <summary>For example przelewy-raport-2026-12-27.csv, and przelewy-raport-2026-12-27-2.csv when the first name is taken.</summary>
+    public static string DefaultFileName(string inputName, DateOnly listDate, int number = 1)
+    {
+        var name = $"{Path.GetFileNameWithoutExtension(inputName)}-raport-{listDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        return number == 1 ? $"{name}.csv" : $"{name}-{number}.csv";
     }
 
     public static string NameOf(PaymentStatus status) => status switch

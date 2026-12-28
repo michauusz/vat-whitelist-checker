@@ -1,12 +1,13 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Globalization;
+using VatWhitelist.App.Csv;
 using VatWhitelist.FlatFile;
 
 namespace VatWhitelist.App.CommandLine;
 
 /// <summary>Describes the commands and turns errors into messages for the user.</summary>
-public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClient http, TimeProvider clock)
+public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClient http, TimeProvider clock, Action<Uri> openBrowser)
 {
     /// <summary>
     /// 0: every account is on the list, 1: the file could not be checked, 2: some payments need attention.
@@ -15,6 +16,9 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
     public const int AllListed = 0;
     public const int Failed = 1;
     public const int NeedsAttention = 2;
+
+    private const string NipColumnOption = "--nip-column";
+    private const string AccountColumnOption = "--account-column";
 
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd.MM.yyyy"];
 
@@ -25,6 +29,45 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
     }
 
     private RootCommand CreateRootCommand()
+    {
+        var dataFolder = new Option<string>("--data-folder")
+        {
+            Description = "Folder na pobrane listy, około 60 MB każda.",
+            HelpName = "folder",
+            DefaultValueFactory = _ => DefaultDataFolder(),
+            Recursive = true,
+        };
+        var address = new Option<Uri?>("--list-address")
+        {
+            Description = "Adres folderu z plikami ministerstwa, gdyby się zmienił.",
+            HelpName = "adres",
+            CustomParser = ParseAddress,
+            Recursive = true,
+        };
+        var noBrowser = new Option<bool>("--no-browser") { Description = "Nie otwieraj przeglądarki, tylko pokaż adres strony." };
+
+        WhitelistStore CreateStore(ParseResult result)
+        {
+            var options = new FlatFileOptions { CacheDirectory = result.GetRequiredValue(dataFolder) };
+            if (result.GetValue(address) is { } otherAddress)
+            {
+                options = options with { BaseAddress = otherAddress };
+            }
+
+            return new WhitelistStore(new FlatFileDownloader(http, options), options);
+        }
+
+        var root = new RootCommand(
+            "Sprawdza konta kontrahentów na białej liście podatników VAT. NIP-y i konta nie opuszczają tego komputera. Bez żadnej komendy otwiera stronę w przeglądarce.")
+        {
+            CreateCheckCommand(CreateStore), noBrowser, dataFolder, address,
+        };
+        root.SetAction((result, cancellationToken) => ReportErrorsAsync(() =>
+            new OpenPageCommand(output, CreateStore(result), clock, openBrowser).RunAsync(!result.GetValue(noBrowser), cancellationToken)));
+        return root;
+    }
+
+    private Command CreateCheckCommand(Func<ParseResult, WhitelistStore> createStore)
     {
         var file = new Argument<string>("plik.csv") { Description = "Plik z NIP-ami i numerami kont." };
         var date = new Option<DateOnly?>("--date")
@@ -38,92 +81,65 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
             Description = "Gdzie zapisać raport. Domyślnie obok pliku.",
             HelpName = "raport.csv",
         };
-        var nipColumn = new Option<string?>("--nip-column")
+        var nipColumn = new Option<string?>(NipColumnOption)
         {
             Description = "Nazwa lub numer kolumny z NIP-em, gdy program sam jej nie znajdzie.",
             HelpName = "kolumna",
         };
-        var accountColumn = new Option<string?>("--account-column")
+        var accountColumn = new Option<string?>(AccountColumnOption)
         {
             Description = "Nazwa lub numer kolumny z kontem, gdy program sam jej nie znajdzie.",
             HelpName = "kolumna",
         };
-        var dataFolder = new Option<string>("--data-folder")
-        {
-            Description = "Folder na pobrane listy, około 60 MB każda.",
-            HelpName = "folder",
-            DefaultValueFactory = _ => DefaultDataFolder(),
-        };
-        var address = new Option<Uri?>("--list-address")
-        {
-            Description = "Adres folderu z plikami ministerstwa, gdyby się zmienił.",
-            HelpName = "adres",
-            CustomParser = ParseAddress,
-        };
 
         var check = new Command("check", "Sprawdza wszystkie konta z pliku CSV i zapisuje raport.")
         {
-            file, date, report, nipColumn, accountColumn, dataFolder, address,
+            file, date, report, nipColumn, accountColumn,
         };
         check.SetAction((result, cancellationToken) => ReportErrorsAsync(() =>
-        {
-            var options = new FlatFileOptions { CacheDirectory = result.GetRequiredValue(dataFolder) };
-            if (result.GetValue(address) is { } otherAddress)
-            {
-                options = options with { BaseAddress = otherAddress };
-            }
-
-            var command = new CheckCommand(output, new WhitelistStore(new FlatFileDownloader(http, options), options), ShowProgress());
-            return command.RunAsync(
+            new CheckCommand(output, createStore(result), ShowProgress()).RunAsync(
                 result.GetRequiredValue(file),
-                result.GetValue(date) ?? TodayInPoland(),
+                result.GetValue(date) ?? PolishCalendar.Today(clock),
                 result.GetValue(report),
                 result.GetValue(nipColumn),
                 result.GetValue(accountColumn),
-                cancellationToken);
-        }));
-
-        return new RootCommand("Sprawdza konta kontrahentów na białej liście podatników VAT. NIP-y i konta nie opuszczają tego komputera.")
-        {
-            check,
-        };
+                cancellationToken)));
+        return check;
     }
 
+    /// <summary>Errors that should not happen are not caught. They are shown with all the details.</summary>
     private async Task<int> ReportErrorsAsync(Func<Task<int>> action)
     {
         try
         {
             return await action();
         }
-        catch (Exception e) when (Explain(e) is { } message)
+        catch (ColumnChoiceException e)
+        {
+            await error.WriteLineAsync(ExplainWithOptions(e));
+            return Failed;
+        }
+        catch (Exception e) when (UserMessages.Explain(e) is { } message)
         {
             await error.WriteLineAsync(message);
             return Failed;
         }
     }
 
-    /// <summary>Returns <c>null</c> for errors that should not happen. Those are shown with all the details.</summary>
-    private static string? Explain(Exception exception) => exception switch
+    private static string ExplainWithOptions(ColumnChoiceException e)
     {
-        InputException e => e.Message,
-        FlatFileUnavailableException { Reason: UnavailableReason.NotPublished } e =>
-            $"Ministerstwo nie ma listy na dzień {e.Date:yyyy-MM-dd}. Są tylko listy z około 30 ostatnich dni. Inny dzień wybierzesz przez --date.",
-        FlatFileUnavailableException { Reason: UnavailableReason.Refused } =>
-            "Serwer ministerstwa odmówił wysłania listy. Możliwe, że wyczerpał się dzienny limit. Spróbuj po północy.",
-        FlatFileUnavailableException e =>
-            $"Nie udało się pobrać listy ministerstwa. Sprawdź połączenie z internetem i spróbuj ponownie. ({e.InnerException?.Message})",
-        InvalidDataException e =>
-            $"Pobrana lista jest uszkodzona albo ministerstwo zmieniło jej format. Nic nie zostało sprawdzone. ({e.Message})",
-        OperationCanceledException => "Przerwano. Raport nie powstał.",
-        IOException or UnauthorizedAccessException => $"Nie udało się odczytać albo zapisać pliku. ({exception.Message})",
-        _ => null,
-    };
+        string?[] options =
+        [
+            e.ExampleNip is { } nip ? $"{NipColumnOption} {nip}" : null,
+            e.ExampleAccount is { } account ? $"{AccountColumnOption} {account}" : null,
+        ];
+        var columns = string.Join(", ", e.Columns.Select(column => $"{column.Number} „{column.Name}”"));
 
-    /// <summary>The list is valid for a day in Poland, also when the computer is somewhere else.</summary>
-    private DateOnly TodayInPoland()
-    {
-        var poland = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), poland).DateTime);
+        return $"""
+            {e.Message}
+            Podaj numer właściwej kolumny, na przykład: {string.Join(' ', options.OfType<string>())}
+            Kolumny w pliku: {columns}
+            """;
     }
 
     private ConsoleProgress ShowProgress() => new(output, canRewriteLine: output == Console.Out && !Console.IsOutputRedirected);

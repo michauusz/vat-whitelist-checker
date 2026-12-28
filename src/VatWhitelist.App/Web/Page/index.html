@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biała lista VAT: sprawdzanie kont</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1>Sprawdź konta na białej liście VAT</h1>
+    <p>Wskaż plik CSV z NIP-ami i numerami kont. Plik nie opuszcza tego komputera.</p>
+  </header>
+
+  <main>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <form id="start" novalidate>
+      <label id="drop" class="drop" for="file">
+        <strong id="file-name">Wybierz plik CSV</strong>
+        <span id="file-hint">albo przeciągnij go tutaj</span>
+      </label>
+      <input id="file" type="file" accept=".csv,.txt,text/csv" data-max-megabytes="{{maxMegabytes}}">
+
+      <fieldset id="columns" hidden>
+        <legend id="question"></legend>
+        <label id="nip-choice">Kolumna z NIP-em <select id="nip-column"></select></label>
+        <label id="account-choice">Kolumna z kontem do sprawdzenia <select id="account-column"></select></label>
+      </fieldset>
+
+      <div class="row">
+        <label>Sprawdź na dzień <input id="date" type="date" required></label>
+        <button id="submit" type="submit">Sprawdź konta</button>
+      </div>
+    </form>
+
+    <section id="progress" aria-live="polite" hidden>
+      <h2 id="step"></h2>
+      <p id="progress-file" class="quiet"></p>
+      <progress id="bar" max="100" aria-labelledby="step"></progress>
+      <p id="step-hint"></p>
+      <button id="cancel" type="button" class="secondary">Przerwij</button>
+    </section>
+
+    <section id="result" hidden>
+      <h2 id="summary" tabindex="-1"></h2>
+      <dl class="counts">
+        <div class="listed"><dt>Na liście</dt><dd id="listed"></dd></div>
+        <div class="not-listed"><dt>Brak na liście</dt><dd id="not-listed"></dd></div>
+        <div class="invalid"><dt>Błędne dane</dt><dd id="invalid"></dd></div>
+      </dl>
+      <p id="result-file"></p>
+      <p id="used-columns" class="quiet"></p>
+      <div class="actions">
+        <a id="report" class="button" download>Pobierz raport CSV</a>
+        <button id="again" type="button" class="secondary">Sprawdź inny plik</button>
+      </div>
+
+      <div id="problems" hidden>
+        <h3>Do wyjaśnienia</h3>
+        <div class="scroll" tabindex="0" role="region" aria-label="Przelewy do wyjaśnienia">
+          <table>
+            <thead><tr><th>Wiersz</th><th>NIP</th><th>Konto</th><th>Co jest nie tak</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="more" class="quiet" hidden></p>
+      </div>
+
+      <p class="quiet">Wynik dotyczy tylko tego dnia. Nie zastępuje potwierdzenia z wyszukiwarki ministerstwa ani porady podatkowej.</p>
+    </section>
+  </main>
+</body>
+</html>

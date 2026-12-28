@@ -1,4 +1,4 @@
-using System.Globalization;
+using VatWhitelist.App.Checking;
 using VatWhitelist.FlatFile;
 
 namespace VatWhitelist.App.CommandLine;
@@ -71,10 +71,9 @@ internal sealed class ReportFile(string inputPath, string? chosenPath, DateOnly 
     /// <summary>The program never overwrites a file on its own, because somebody could have made notes in an earlier report.</summary>
     private string MoveToFreeName(string temporaryPath, string folder)
     {
-        var name = $"{Path.GetFileNameWithoutExtension(inputPath)}-raport-{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         for (var i = 1; ; i++)
         {
-            var target = Path.Combine(folder, i == 1 ? $"{name}.csv" : $"{name}-{i}.csv");
+            var target = Path.Combine(folder, ReportWriter.DefaultFileName(inputPath, date, i));
 
             // The check is inside, because another program can take the name at any moment. Then the next try sees the file.
             var isMoved = LocalFile.WhenFree(() =>

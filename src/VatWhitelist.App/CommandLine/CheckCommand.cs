@@ -19,21 +19,15 @@ internal sealed class CheckCommand(TextWriter output, WhitelistStore store, IPro
         CancellationToken cancellationToken)
     {
         // Everything that depends on the user is checked first, before the long download.
-        var table = CsvTable.Read(await ReadFileAsync(path, cancellationToken));
-        var columns = PaymentColumns.Find(table, nipColumn, accountColumn);
-        if (columns.FirstDataRow == table.Rows.Count)
-        {
-            throw new InputException("W pliku nie ma żadnych przelewów.");
-        }
-
+        var file = PaymentFile.Read(await ReadFileAsync(path, cancellationToken), nipColumn, accountColumn);
         var report = new ReportFile(path, reportPath, date);
         report.Validate();
 
         var whitelist = await store.GetAsync(date, cancellationToken, progress);
-        var payments = PaymentChecker.Check(table, columns, whitelist, cancellationToken);
-        var savedPath = report.Save(file => ReportWriter.Write(file, table, columns, payments, whitelist.Date));
+        var payments = PaymentChecker.Check(file.Table, file.Columns, whitelist, cancellationToken);
+        var savedPath = report.Save(target => ReportWriter.Write(target, file, payments, whitelist.Date));
 
-        WriteSummary(table, columns, payments, date, savedPath);
+        WriteSummary(file, payments, date, savedPath);
         return payments.All(payment => payment.Status == PaymentStatus.Listed)
             ? CommandLineApp.AllListed
             : CommandLineApp.NeedsAttention;
@@ -60,8 +54,9 @@ internal sealed class CheckCommand(TextWriter output, WhitelistStore store, IPro
         }
     }
 
-    private void WriteSummary(CsvTable table, PaymentColumns columns, IReadOnlyList<CheckedPayment> payments, DateOnly date, string reportPath)
+    private void WriteSummary(PaymentFile file, IReadOnlyList<CheckedPayment> payments, DateOnly date, string reportPath)
     {
+        var (table, columns) = file;
         output.WriteLine($"Lista ministerstwa z dnia {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, sprawdzone przelewy: {payments.Count}");
         output.WriteLine($"Użyte kolumny: NIP {columns.Describe(table, columns.NipColumn)}, konto {columns.Describe(table, columns.AccountColumn)}");
         output.WriteLine();

@@ -49,6 +49,12 @@ public class CsvTableTests
         table.Rows[0].Cells.Should().Equal("a", "b;c");
     }
 
+    [Theory]
+    [InlineData("sep=\"\na;b")]
+    [InlineData("sep= \na;b")]
+    [InlineData("sep=x\na;b")]
+    public void Read_ImpossibleSeparatorInTheFirstLine_IsAnOrdinaryRow(string text) => Read(text).Rows[^1].Cells.Should().Equal("a", "b");
+
     [Fact]
     public void Read_LineNumbers_PointToTheBeginningOfTheRow()
     {
