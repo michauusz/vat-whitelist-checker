@@ -3,6 +3,12 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>vat-whitelist</AssemblyName>
+    <Version>0.1.0</Version>
+    <Product>vat-whitelist-checker</Product>
+    <Company>Michał Pawłowski</Company>
+    <AssemblyTitle>Sprawdzanie kont na białej liście VAT</AssemblyTitle>
+    <Copyright>Copyright (c) 2026 Michał Pawłowski</Copyright>
+    <SatelliteResourceLanguages>pl</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,5 +29,12 @@
   <ItemGroup>
     <ProjectReference Include="..\VatWhitelist.FlatFile\VatWhitelist.FlatFile.csproj" />
   </ItemGroup>
+
+  <!-- A module for the IIS server. The program does not use it, and without it the release is really one file. -->
+  <Target Name="RemoveIisModule" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'aspnetcorev2_inprocess'" />
+    </ItemGroup>
+  </Target>
 
 </Project>
