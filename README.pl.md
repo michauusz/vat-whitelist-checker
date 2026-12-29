@@ -8,7 +8,7 @@ Program sprawdza wiele kont naraz na białej liście podatników VAT. Dajesz mu 
 
 ## Jak zacząć
 
-1. Pobierz najnowszy plik `.zip` z działu [Releases](https://github.com/michauusz/vat-whitelist-checker/releases) i rozpakuj go. Potrzebny jest 64-bitowy Windows, niczego więcej nie trzeba instalować.
+1. W dziale [Releases](https://github.com/michauusz/vat-whitelist-checker/releases) pobierz plik `vat-whitelist-…-win-x64.zip` i rozpakuj go. Nie wybieraj „Source code”, bo to kod programu, a nie program. Potrzebny jest 64-bitowy Windows, niczego więcej nie trzeba instalować.
 2. Uruchom `vat-whitelist.exe`. Po chwili otworzy się strona w przeglądarce.
 3. Wskaż plik i kliknij „Sprawdź konta”.
 4. Pobierz raport. To Twoja tabela z dodatkowymi kolumnami: wynik, wyjaśnienie, sprawdzone konto i dzień listy.
@@ -44,6 +44,7 @@ Obok archiwum jest plik `.sha256` z sumą kontrolną. Możesz ją porównać z w
 | **Różne odpowiedzi** | Pobrana lista i ministerstwo odpowiadają inaczej. Sprawdź to konto w wyszukiwarce ministerstwa. Pojawia się tylko przy potwierdzeniach. |
 | **Błędne dane** | Brakuje numeru albo jest w nim literówka, więc nie było czego szukać. |
 
+Gdy otworzysz raport w Excelu, konta kopiuj tylko z kolumny **„Sprawdzony numer”**. W Twojej pierwotnej kolumnie Excel może zamienić końcówki numerów na zera.
 Wynik dotyczy jednego dnia.
 
 ## Potwierdzenia z ministerstwa
@@ -54,6 +55,7 @@ Zaznacz „Poproś ministerstwo o potwierdzenia”, a w raporcie znajdziesz przy
 - Wysyła najwyżej 4 zapytania na sekundę i 4500 dziennie, razem z ponowionymi. Większa liczba mogłaby zablokować do północy także wyszukiwarkę ministerstwa.
 - Ministerstwo liczy zapytania z całego adresu IP, a program tylko Twoje. Jeśli w firmie prosi o potwierdzenia kilka osób, razem mogą przekroczyć limit.
 - Ministerstwo potwierdza tylko konta czynnych podatników VAT.
+- Dokumentacja nie mówi, jak ministerstwo odpowiada na pytania o rachunki wirtualne, czyli nadawane osobno każdemu klientowi. Nie udało się tego jeszcze sprawdzić. Jeśli przy takim koncie zobaczysz „Różne odpowiedzi”, sprawdź je w wyszukiwarce i [daj znać](https://github.com/michauusz/vat-whitelist-checker/issues), bez podawania numerów.
 - Możesz przerwać w każdej chwili. Otrzymane już odpowiedzi zostają w raporcie.
 - Każda odpowiedź jest od razu zapisywana w pliku `potwierdzenia-RRRR-MM-DD.csv` w folderze `%LOCALAPPDATA%\vat-whitelist-checker`, więc nie przepadnie, nawet gdy zamkniesz program.
 

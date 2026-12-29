@@ -18,7 +18,7 @@ The Ministry also publishes the whole list every day as one file, made for bulk 
 
 ## Usage
 
-Download the newest archive from [Releases](https://github.com/michauusz/vat-whitelist-checker/releases), unpack it and run `vat-whitelist.exe`. It is one file for 64-bit Windows and needs no installation. It is not signed, so Windows and antivirus programs may warn about it, and the first start can take up to a minute.
+Download `vat-whitelist-…-win-x64.zip` from [Releases](https://github.com/michauusz/vat-whitelist-checker/releases) (not "Source code"), unpack it and run `vat-whitelist.exe`. It is one file for 64-bit Windows and needs no installation. It is not signed, so Windows and antivirus programs may warn about it, and the first start can take up to a minute.
 
 The messages and the report are in Polish, because the users are Polish companies.
 
@@ -32,7 +32,7 @@ Start the program without a command. It opens a page where you choose a file and
 vat-whitelist check przelewy.csv
 ```
 
-The program reads the file, downloads the list for today (once a day) and writes `przelewy-raport-2026-12-27.csv` next to it. The report is the original table with four additional columns: the result, an explanation, the account that was checked and the date of the list. It is always separated with semicolons, because this is what Polish Excel opens correctly.
+The program reads the file, downloads the list for today (once a day) and writes `przelewy-raport-2026-12-27.csv` next to it. The report is the original table with four additional columns: the result, an explanation, the account that was checked and the date of the list. It is always separated with semicolons, because this is what Polish Excel opens correctly. Copy accounts only from the column with the checked one (`Sprawdzony numer`): Excel can replace the last digits in the original column with zeros.
 
 | Result | Meaning |
 |---|---|
@@ -60,6 +60,7 @@ The downloaded list says whether an account is on it, but only the Ministry's AP
 - It sends at most four requests a second and 4500 a day, counting the repeated ones. The official limit is 5000, and going over it can block the Ministry's search page too.
 - The Ministry counts requests by IP address, and the program counts them for one Windows user. When several people behind one address ask for confirmations, they can go over the limit together.
 - The API confirms only accounts of active VAT taxpayers.
+- The documentation does not say how the API answers about virtual accounts, and this has not been checked yet. If it says "no" about one that the list has, the result is `RÓŻNE ODPOWIEDZI`.
 - When the API and the list give different answers, the result is `RÓŻNE ODPOWIEDZI`.
 - Every answer is saved at once in `potwierdzenia-YYYY-MM-DD.csv` in the data folder (`%LOCALAPPDATA%\vat-whitelist-checker`), so a crash or a closed window does not lose the identifiers received so far. **This file contains the NIPs and accounts, and the program never deletes it.**
 - A limit, a failure or an interruption with Ctrl+C or the button on the page leaves the rest intact: the report has the check from the list and the answers received so far.
@@ -148,4 +149,4 @@ This project is not affiliated with the Ministry of Finance.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The official test data comes from the Ministry of Finance and has [its own licence](tests/VatWhitelist.Core.Tests/TestData/README.md).
