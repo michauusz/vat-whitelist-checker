@@ -16,7 +16,7 @@ public class PaymentCheckerTests
         Check(Company, Account, active: Account).Should().Match<CheckedPayment>(payment =>
             payment.Status == PaymentStatus.Listed && payment.Explanation == "Podatnik VAT czynny." && payment.Account!.Digits == Account);
         Check(Company, Account, exempt: Account).Should().Match<CheckedPayment>(payment =>
-            payment.Status == PaymentStatus.Listed && payment.Explanation == "Podatnik VAT zwolniony.");
+            payment.Status == PaymentStatus.Listed && payment.Explanation == "Podatnik VAT zwolniony." && payment.Taxpayer == TaxpayerStatus.Exempt);
     }
 
     [Fact]

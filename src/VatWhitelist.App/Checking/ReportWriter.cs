@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.App.Csv;
 using VatWhitelist.Core;
 
@@ -11,9 +12,10 @@ namespace VatWhitelist.App.Checking;
 public static class ReportWriter
 {
     private static readonly string[] ResultNames = ["Wynik", "Wyjaśnienie", "Sprawdzony numer", "Lista z dnia"];
+    private static readonly string[] ConfirmationNames = ["Odpowiedź ministerstwa", "Identyfikator zapytania", "Data odpowiedzi"];
 
     // Always the one that Polish Excel expects. With the original separator, a file with commas would open in one column.
-    private const string Separator = ";";
+    internal const string Separator = ";";
 
     /// <summary>Uses UTF-8 with a signature, because without it Excel shows wrong Polish letters.</summary>
     public static void Write(
@@ -31,12 +33,20 @@ public static class ReportWriter
 
         // Rows can have different lengths, and the results have to be one under another.
         var width = table.Rows.Max(row => row.Cells.Count);
+        var hasConfirmations = payments.Any(payment => payment.Confirmation is not null);
         for (var i = 0; i < table.Rows.Count; i++)
         {
             var row = table.Rows[i];
-            var results = i >= columns.FirstDataRow
-                ? Results(payments[i - columns.FirstDataRow], listDate)
-                : i == columns.HeaderRow ? ResultNames : [];
+            string[] results = [];
+            if (i >= columns.FirstDataRow)
+            {
+                var payment = payments[i - columns.FirstDataRow];
+                results = hasConfirmations ? [.. Results(payment, listDate), .. Answer(payment.Confirmation)] : Results(payment, listDate);
+            }
+            else if (i == columns.HeaderRow)
+            {
+                results = hasConfirmations ? [.. ResultNames, .. ConfirmationNames] : ResultNames;
+            }
 
             foreach (var cell in Enumerable.Range(0, width).Select(column => row[column]).Concat(results))
             {
@@ -58,6 +68,7 @@ public static class ReportWriter
     {
         PaymentStatus.Listed => "NA LIŚCIE",
         PaymentStatus.NotListed => "BRAK NA LIŚCIE",
+        PaymentStatus.Conflicting => "RÓŻNE ODPOWIEDZI",
         PaymentStatus.InvalidData => "BŁĘDNE DANE",
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
     };
@@ -70,10 +81,19 @@ public static class ReportWriter
         listDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
     ];
 
+    private static string[] Answer(Confirmation? confirmation) => confirmation is null
+        ? [string.Empty, string.Empty, string.Empty]
+        :
+        [
+            confirmation.IsAssigned switch { true => "TAK", false => "NIE", null => $"BRAK: {confirmation.Problem}" },
+            confirmation.RequestId ?? string.Empty,
+            confirmation.AnsweredAt ?? string.Empty,
+        ];
+
     /// <summary>
     /// PL12 3456 7890... Without the letters, Excel treats an account as a number and loses its last digits. Spaces do not help,
     /// because in Polish they separate thousands.
     /// </summary>
-    private static string InGroups(BankAccount account) =>
+    internal static string InGroups(BankAccount account) =>
         $"PL{account.Digits[..2]} {string.Join(' ', account.Digits[2..].Chunk(4).Select(group => new string(group)))}";
 }

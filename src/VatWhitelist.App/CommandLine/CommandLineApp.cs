@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Globalization;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.App.Csv;
 using VatWhitelist.FlatFile;
 
@@ -22,9 +23,12 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
 
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd.MM.yyyy"];
 
+    // After Ctrl+C the library ends the program in 2 seconds, but a report that somebody looks at can need longer to be saved.
+    private static readonly TimeSpan SavingTime = TimeSpan.FromSeconds(30);
+
     public Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
-        var configuration = new InvocationConfiguration { Output = output, Error = error };
+        var configuration = new InvocationConfiguration { Output = output, Error = error, ProcessTerminationTimeout = SavingTime };
         return CreateRootCommand().Parse(args).InvokeAsync(configuration, cancellationToken);
     }
 
@@ -32,7 +36,7 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
     {
         var dataFolder = new Option<string>("--data-folder")
         {
-            Description = "Folder na pobrane listy, około 60 MB każda.",
+            Description = "Folder na pobrane listy, około 60 MB każda, i odpowiedzi ministerstwa.",
             HelpName = "folder",
             DefaultValueFactory = _ => DefaultDataFolder(),
             Recursive = true,
@@ -40,6 +44,13 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
         var address = new Option<Uri?>("--list-address")
         {
             Description = "Adres folderu z plikami ministerstwa, gdyby się zmienił.",
+            HelpName = "adres",
+            CustomParser = ParseAddress,
+            Recursive = true,
+        };
+        var apiAddress = new Option<Uri?>("--api-address")
+        {
+            Description = "Adres API ministerstwa, gdyby się zmienił.",
             HelpName = "adres",
             CustomParser = ParseAddress,
             Recursive = true,
@@ -57,17 +68,25 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
             return new WhitelistStore(new FlatFileDownloader(http, options), options);
         }
 
-        var root = new RootCommand(
-            "Sprawdza konta kontrahentów na białej liście podatników VAT. NIP-y i konta nie opuszczają tego komputera. Bez żadnej komendy otwiera stronę w przeglądarce.")
+        Confirmer CreateConfirmer(ParseResult result)
         {
-            CreateCheckCommand(CreateStore), noBrowser, dataFolder, address,
+            var options = result.GetValue(apiAddress) is { } otherAddress ? new MinistryApiOptions { BaseAddress = otherAddress } : new MinistryApiOptions();
+            var folder = result.GetRequiredValue(dataFolder);
+            var limit = new DailyLimit(Path.Combine(folder, "api-usage.txt"), clock);
+            return new Confirmer(new MinistryApi(http, limit, options), folder, options, clock);
+        }
+
+        var root = new RootCommand(
+            "Sprawdza konta kontrahentów na białej liście podatników VAT. NIP-y i konta nie opuszczają tego komputera, chyba że poprosisz o potwierdzenia. Bez żadnej komendy otwiera stronę w przeglądarce.")
+        {
+            CreateCheckCommand(CreateStore, CreateConfirmer), noBrowser, dataFolder, address, apiAddress,
         };
         root.SetAction((result, cancellationToken) => ReportErrorsAsync(() =>
-            new OpenPageCommand(output, CreateStore(result), clock, openBrowser).RunAsync(!result.GetValue(noBrowser), cancellationToken)));
+            new OpenPageCommand(output, CreateStore(result), CreateConfirmer(result), clock, openBrowser).RunAsync(!result.GetValue(noBrowser), cancellationToken)));
         return root;
     }
 
-    private Command CreateCheckCommand(Func<ParseResult, WhitelistStore> createStore)
+    private Command CreateCheckCommand(Func<ParseResult, WhitelistStore> createStore, Func<ParseResult, Confirmer> createConfirmer)
     {
         var file = new Argument<string>("plik.csv") { Description = "Plik z NIP-ami i numerami kont." };
         var date = new Option<DateOnly?>("--date")
@@ -91,13 +110,17 @@ public sealed class CommandLineApp(TextWriter output, TextWriter error, HttpClie
             Description = "Nazwa lub numer kolumny z kontem, gdy program sam jej nie znajdzie.",
             HelpName = "kolumna",
         };
+        var confirm = new Option<bool>("--confirm")
+        {
+            Description = "Poproś ministerstwo o identyfikator zapytania dla każdego konta. Wysyła do niego NIP-y i numery kont z pliku.",
+        };
 
         var check = new Command("check", "Sprawdza wszystkie konta z pliku CSV i zapisuje raport.")
         {
-            file, date, report, nipColumn, accountColumn,
+            file, date, report, nipColumn, accountColumn, confirm,
         };
         check.SetAction((result, cancellationToken) => ReportErrorsAsync(() =>
-            new CheckCommand(output, createStore(result), ShowProgress()).RunAsync(
+            new CheckCommand(output, error, createStore(result), result.GetValue(confirm) ? createConfirmer(result) : null, ShowProgress()).RunAsync(
                 result.GetRequiredValue(file),
                 result.GetValue(date) ?? PolishCalendar.Today(clock),
                 result.GetValue(report),

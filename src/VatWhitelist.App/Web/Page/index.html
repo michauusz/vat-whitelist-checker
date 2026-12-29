@@ -11,7 +11,7 @@
 <body>
   <header>
     <h1>Sprawdź konta na białej liście VAT</h1>
-    <p>Wskaż plik CSV z NIP-ami i numerami kont. Plik nie opuszcza tego komputera.</p>
+    <p>Wskaż plik CSV z NIP-ami i numerami kont. Sprawdzanie odbywa się na tym komputerze.</p>
   </header>
 
   <main>
@@ -29,6 +29,14 @@
         <label id="nip-choice">Kolumna z NIP-em <select id="nip-column"></select></label>
         <label id="account-choice">Kolumna z kontem do sprawdzenia <select id="account-column"></select></label>
       </fieldset>
+
+      <label class="option">
+        <input id="confirm" type="checkbox" autocomplete="off">
+        <span>
+          <strong>Poproś ministerstwo o potwierdzenia</strong>
+          <span class="quiet">Raport dostanie identyfikator zapytania dla każdego konta. Program wyśle w tym celu NIP-y i numery kont z pliku do ministerstwa. Odpowiedzi zapisze też na tym komputerze, żeby nie przepadły. Pyta o około 4 konta na sekundę.</span>
+        </span>
+      </label>
 
       <div class="row">
         <label>Sprawdź na dzień <input id="date" type="date" required></label>
@@ -49,10 +57,12 @@
       <dl class="counts">
         <div class="listed"><dt>Na liście</dt><dd id="listed"></dd></div>
         <div class="not-listed"><dt>Brak na liście</dt><dd id="not-listed"></dd></div>
+        <div class="conflicting" hidden><dt>Różne odpowiedzi</dt><dd id="conflicting"></dd></div>
         <div class="invalid"><dt>Błędne dane</dt><dd id="invalid"></dd></div>
       </dl>
       <p id="result-file"></p>
       <p id="used-columns" class="quiet"></p>
+      <div id="confirmations" hidden></div>
       <div class="actions">
         <a id="report" class="button" download>Pobierz raport CSV</a>
         <button id="again" type="button" class="secondary">Sprawdź inny plik</button>
@@ -69,7 +79,7 @@
         <p id="more" class="quiet" hidden></p>
       </div>
 
-      <p class="quiet">Wynik dotyczy tylko tego dnia. Nie zastępuje potwierdzenia z wyszukiwarki ministerstwa ani porady podatkowej.</p>
+      <p id="disclaimer" class="quiet"></p>
     </section>
   </main>
 </body>

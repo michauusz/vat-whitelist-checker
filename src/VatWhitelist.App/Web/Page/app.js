@@ -5,10 +5,12 @@ const steps = {
   downloading: ['Pobieram listę ministerstwa', 'Około 250 MB, tylko raz dla każdego dnia. Trwa od kilku sekund do kilku minut.'],
   preparing: ['Rozpakowuję i sprawdzam listę', 'To potrwa do minuty.'],
   checking: ['Sprawdzam konta', ''],
+  confirming: ['Pytam ministerstwo o potwierdzenia', 'Możesz przerwać. Otrzymane już odpowiedzi i tak trafią do raportu.'],
 };
 
 const statuses = {
   notListed: ['Brak na liście', 'not-listed'],
+  conflicting: ['Różne odpowiedzi', 'conflicting'],
   invalidData: ['Błędne dane', 'invalid'],
 };
 
@@ -100,6 +102,7 @@ async function start(event) {
   const form = new FormData();
   form.append('file', file);
   form.append('date', $('date').value);
+  form.append('confirm', $('confirm').checked);
   for (const [name, value] of Object.entries(choices)) form.append(name, value);
 
   setBusy(true);
@@ -173,16 +176,19 @@ function showCount(id, count) {
 }
 
 function showResult(id, { fileName, result }) {
-  const problems = result.notListed + result.invalidData;
+  const problems = result.notListed + result.conflicting + result.invalidData;
   const date = result.listDate.split('-').reverse().join('.');
   $('summary').textContent = problems === 0
     ? `Wszystkie konta są na liście z dnia ${date}`
     : `${problems.toLocaleString('pl-PL')} z ${result.total.toLocaleString('pl-PL')} ${plural(result.total, 'przelewu', 'przelewów', 'przelewów')} do wyjaśnienia, lista z dnia ${date}`;
   showCount('listed', result.listed);
   showCount('not-listed', result.notListed);
+  showCount('conflicting', result.conflicting);
+  $('conflicting').parentElement.hidden = result.conflicting === 0;
   showCount('invalid', result.invalidData);
   $('result-file').textContent = `Plik: ${fileName}`;
   $('used-columns').textContent = `Użyte kolumny: NIP ${result.nipColumn}, konto ${result.accountColumn}`;
+  showConfirmations(result.confirmations);
   $('report').href = `checks/${id}/report`;
 
   $('rows').replaceChildren(...result.problems.map(toRow));
@@ -192,6 +198,27 @@ function showResult(id, { fileName, result }) {
 
   show('result');
   $('summary').focus();
+}
+
+function showConfirmations(confirmations) {
+  $('confirmations').hidden = !confirmations;
+  $('disclaimer').textContent = confirmations?.answered > 0
+    ? 'Wynik dotyczy tylko tego dnia i nie jest poradą podatkową. Zachowaj raport, bo są w nim identyfikatory zapytań.'
+    : 'Wynik dotyczy tylko tego dnia. Nie zastępuje potwierdzenia z ministerstwa ani porady podatkowej.';
+  if (!confirmations) return;
+
+  const lines = [`Odpowiedzi ministerstwa: ${confirmations.answered} z ${confirmations.asked}.`, ...confirmations.reasons.map(reason => `Bez odpowiedzi: ${reason}`)];
+  if (confirmations.noForExempt > 0) {
+    lines.push(`Odpowiedź NIE dla podatników zwolnionych: ${confirmations.noForExempt}. Ministerstwo potwierdza tylko konta podatników czynnych.`);
+  }
+  if (confirmations.savedIn) lines.push(`Identyfikatory zapytań są w raporcie i w pliku ${confirmations.savedIn}`);
+
+  $('confirmations').className = confirmations.answered < confirmations.asked ? 'warning' : '';
+  $('confirmations').replaceChildren(...lines.map(line => {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = line;
+    return paragraph;
+  }));
 }
 
 // Everything from the file goes through textContent, so it is always shown as text.

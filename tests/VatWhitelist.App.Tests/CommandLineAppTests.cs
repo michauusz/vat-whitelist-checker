@@ -1,7 +1,11 @@
 using System.Net;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using VatWhitelist.App.CommandLine;
 using VatWhitelist.Core.Tests;
+using VatWhitelist.FlatFile;
 using VatWhitelist.FlatFile.Tests;
 
 namespace VatWhitelist.App.Tests;
@@ -122,7 +126,7 @@ public sealed class CommandLineAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Check_ReportCannotBeWritten_IsExplainedAndLeavesNoRubbish()
+    public async Task Check_ChosenReportTakenInTheMeantime_IsSavedUnderAnotherNameAndIsAFailure()
     {
         SaveFile("NIP;Konto\n1;2");
         var server = new FakeServer(token =>
@@ -134,8 +138,40 @@ public sealed class CommandLineAppTests : IDisposable
 
         (await RunAsync(["--output", _folder["wynik.csv"]], server)).Should().Be(1);
 
-        _error.ToString().Should().Contain("Nie udało się zapisać raportu").And.Contain("Excelu");
-        _folder.FileNames.Should().Equal("przelewy.csv");
+        _error.ToString().Should().Contain("Nie udało się zastąpić pliku").And.Contain(_folder["wynik-2.csv"]);
+        _output.ToString().Should().Contain(_folder["wynik-2.csv"]);
+        _folder.FileNames.Should().BeEquivalentTo("przelewy.csv", "wynik-2.csv");
+    }
+
+    [Fact]
+    public async Task Check_ReportCannotBeWritten_TellsWhereTheAnswersAre()
+    {
+        var (nip, account) = CorrectPairs[0];
+        SaveFile($"NIP;Konto\n{nip};{account}");
+        Directory.CreateDirectory(_folder["raporty"]);
+        var ministry = new FakeMinistry((number, _) =>
+        {
+            Directory.Delete(_folder["raporty"]);
+            return FakeMinistry.Yes(number);
+        });
+
+        (await RunAsync(["--confirm", "--output", _folder["raporty/wynik.csv"]], ministry)).Should().Be(1);
+
+        _error.ToString().Should().Contain("Nie udało się zapisać raportu").And.Contain("nie przepadły");
+        File.ReadAllText(Directory.GetFiles(_folder["lists"], "potwierdzenia-*.csv").Single()).Should().Contain("c1KKk-1");
+    }
+
+    [Fact]
+    public async Task Check_OldReportOpenInExcel_IsExplainedBeforeTheDownload()
+    {
+        SaveFile("NIP;Konto\n1;2");
+        using var excel = new FileStream(_folder["wynik.csv"], FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        var server = new FakeServer();
+
+        (await RunAsync(["--output", _folder["wynik.csv"]], server)).Should().Be(1);
+
+        _error.ToString().Should().Contain("Nie można zastąpić pliku").And.Contain("Excelu");
+        server.Requests.Should().BeEmpty();
     }
 
     [Theory]
@@ -237,6 +273,119 @@ public sealed class CommandLineAppTests : IDisposable
         (await RunAsync()).Should().Be(1);
 
         _error.ToString().Should().Contain(option).And.Contain("Kolumny w pliku: 1 „").And.NotContain(notNeeded);
+    }
+
+    [Fact]
+    public async Task Check_WithoutConfirm_SendsNothingFromTheFile()
+    {
+        var (nip, account) = CorrectPairs[0];
+        SaveFile($"NIP;Konto\n{nip};{account}");
+        var ministry = new FakeMinistry((number, _) => FakeMinistry.Yes(number));
+
+        (await RunAsync(server: ministry)).Should().Be(0);
+
+        ministry.Questions.Should().BeEmpty();
+        (await ReadAsync(DefaultReport))[0].Should().EndWith(";Lista z dnia");
+        _output.ToString().Should().NotContain("Odpowiedzi ministerstwa");
+    }
+
+    [Fact]
+    public async Task Check_WithConfirm_AddsTheAnswersToTheReport()
+    {
+        var (nip, account) = CorrectPairs[0];
+        SaveFile($"NIP;Konto\n{nip};{account}\n1;2");
+        var ministry = new FakeMinistry((number, _) => FakeMinistry.Yes(number));
+
+        (await RunAsync(["--confirm", "--api-address", "https://example.test/api"], ministry)).Should().Be(2);
+
+        ministry.Questions.Single().AbsoluteUri.Should().StartWith("https://example.test/api/check/nip/");
+        var report = await ReadAsync(DefaultReport);
+        report[0].Should().EndWith(";Lista z dnia;Odpowiedź ministerstwa;Identyfikator zapytania;Data odpowiedzi");
+        report[1].Should().EndWith($";{SampleDay};TAK;c1KKk-1;28-12-2026 17:05:55");
+        report[2].Should().EndWith($";{SampleDay};;;");
+        _output.ToString().Should().Contain("Odpowiedzi ministerstwa: 1 z 1").And.MatchRegex(@"w pliku .*potwierdzenia-\d{4}-\d\d-\d\d\.csv").And.Contain("Zachowaj raport").And.NotContain("RÓŻNE");
+    }
+
+    [Fact]
+    public async Task Check_ConfirmationMissing_ReturnsTwoAndGivesTheReason()
+    {
+        var (nip, account) = CorrectPairs[0];
+        SaveFile($"NIP;Konto\n{nip};{account}");
+        var ministry = new FakeMinistry((_, _) => FakeMinistry.Error(HttpStatusCode.TooManyRequests, "WL-191", "x"));
+
+        (await RunAsync(["--confirm"], ministry)).Should().Be(2);
+
+        (await ReadAsync(DefaultReport))[1].Should().Contain(";NA LIŚCIE;").And.Contain(";BRAK: Ministerstwo nie przyjmuje");
+        _output.ToString().Should().Contain("0 z 1").And.Contain("Bez odpowiedzi: Ministerstwo nie przyjmuje").And.Contain("Nie zastępuje potwierdzenia").And.NotContain("Identyfikatory zapytań");
+    }
+
+    [Fact]
+    public async Task Check_MinistrySaysNo_IsShownAsAConflict()
+    {
+        var (nip, account) = CorrectPairs[0];
+        SaveFile($"NIP;Konto\n{nip};{account}");
+
+        (await RunAsync(["--confirm"], new FakeMinistry((number, _) => FakeMinistry.No(number)))).Should().Be(2);
+
+        _output.ToString().Should().MatchRegex(@"RÓŻNE ODPOWIEDZI\s+1").And.Contain("odpowiada NIE");
+    }
+
+    [Fact]
+    public async Task Check_CancelledWhileConfirming_StillWritesTheReport()
+    {
+        SaveFile($"NIP;Konto\n{string.Join('\n', CorrectPairs.Select(pair => $"{pair.Nip};{pair.Account}"))}");
+        using var cancellation = new CancellationTokenSource();
+        var ministry = new FakeMinistry((number, _) =>
+        {
+            if (number == 2)
+            {
+                cancellation.Cancel();
+            }
+
+            return FakeMinistry.Yes(number);
+        });
+
+        (await RunAsync(["--confirm"], ministry, cancellationToken: cancellation.Token)).Should().Be(2);
+
+        var report = await ReadAsync(DefaultReport);
+        report[1].Should().Contain(";TAK;c1KKk-1;");
+        report[^1].Should().Contain("BRAK: Przerwano");
+    }
+
+    [Fact]
+    public async Task Check_InterruptedStep_LeavesNoPercentOnTheScreen()
+    {
+        SaveFile("NIP;Konto\n1;2");
+        var options = new FlatFileOptions { CacheDirectory = _folder["lists"], RetryDelays = [] };
+        using var http = new HttpClient(new FakeServer(FakeServer.Answers(HttpStatusCode.NotFound)));
+        var store = new WhitelistStore(new FlatFileDownloader(http, options), options);
+        var progress = new ConsoleProgress(_output, canRewriteLine: true);
+        ((IProgress<ListProgress>)progress).Report(new ListProgress(ListStep.Downloading, 38, 100));
+        var command = new CheckCommand(_output, _error, store, confirmer: null, progress);
+
+        var check = () => command.RunAsync(_folder["przelewy.csv"], new DateOnly(2019, 11, 21), null, null, null, TestContext.Current.CancellationToken);
+
+        await check.Should().ThrowAsync<FlatFileUnavailableException>();
+        _output.ToString().Should().Contain("38%").And.EndWith("\r     \r");
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task Check_FolderNotWritable_IsExplainedBeforeTheDownload()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Uses Windows permissions.");
+        SaveFile("NIP;Konto\n1;2");
+        var folder = Directory.CreateDirectory(_folder["archiwum"]);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
+        var access = folder.GetAccessControl();
+        access.AddAccessRule(deny);
+        folder.SetAccessControl(access);
+        var server = new FakeServer();
+
+        (await RunAsync(["--output", Path.Combine(folder.FullName, "raport.csv")], server)).Should().Be(1);
+
+        _error.ToString().Should().Contain("Nie można zapisać raportu w folderze").And.Contain("--output");
+        server.Requests.Should().BeEmpty();
     }
 
     [Fact]
@@ -356,7 +505,7 @@ public sealed class CommandLineAppTests : IDisposable
 
     private async Task<int> RunAsync(
         string[]? options = null,
-        FakeServer? server = null,
+        HttpMessageHandler? server = null,
         string? date = SampleDay,
         TimeProvider? clock = null,
         CancellationToken? cancellationToken = null)

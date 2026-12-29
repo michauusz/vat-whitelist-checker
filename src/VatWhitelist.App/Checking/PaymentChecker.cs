@@ -36,11 +36,12 @@ public static partial class PaymentChecker
         if (!isNipCorrect || !isAccountCorrect)
         {
             string?[] problems = [isNipCorrect ? null : ExplainNip(nipText), isAccountCorrect ? null : ExplainAccount(accountText)];
-            return new CheckedPayment(row, PaymentStatus.InvalidData, string.Join(" ", problems.OfType<string>()), account);
+            return new CheckedPayment(row, PaymentStatus.InvalidData, string.Join(" ", problems.OfType<string>()), nip, account);
         }
 
         var check = whitelist.Check(nip!, account!);
-        return new CheckedPayment(row, check.IsAccountListed ? PaymentStatus.Listed : PaymentStatus.NotListed, Explain(check), account);
+        var status = check.IsAccountListed ? PaymentStatus.Listed : PaymentStatus.NotListed;
+        return new CheckedPayment(row, status, Explain(check), nip, account, check.Taxpayer);
     }
 
     private static string Explain(WhitelistCheck check)

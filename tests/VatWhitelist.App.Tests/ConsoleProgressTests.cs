@@ -1,4 +1,5 @@
 using VatWhitelist.App.CommandLine;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.FlatFile;
 
 namespace VatWhitelist.App.Tests;
@@ -30,6 +31,19 @@ public class ConsoleProgressTests
     public void Report_UnknownSize_ShowsNoPercent()
     {
         Show([new(ListStep.Downloading, 500), new(ListStep.Downloading, 500, 0)], canRewriteLine: true).Should().NotContain("%");
+    }
+
+    [Fact]
+    public void Clear_StepNotFinished_RemovesThePercent()
+    {
+        using var output = new StringWriter();
+        var progress = new ConsoleProgress(output, canRewriteLine: true);
+
+        progress.Report(new ConfirmingProgress(1, 4));
+        progress.Clear();
+        progress.Clear();
+
+        output.ToString().Should().MatchRegex(@"\r50%\r +\r$");
     }
 
     private static string Show(ListProgress[] steps, bool canRewriteLine)

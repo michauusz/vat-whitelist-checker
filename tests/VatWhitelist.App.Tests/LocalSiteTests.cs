@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using VatWhitelist.App.CommandLine;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.App.Web;
 using VatWhitelist.Core.Tests;
 using VatWhitelist.FlatFile;
@@ -342,6 +343,55 @@ public sealed class LocalSiteTests : IDisposable
         (await StateAsync(site, running)).GetProperty("step").GetString().Should().Be("downloading");
     }
 
+    [Theory]
+    [InlineData("false")]
+    [InlineData("")]
+    [InlineData("on")]
+    public async Task Check_WithoutConsent_SendsNothingFromTheFile(string confirm)
+    {
+        var ministry = new FakeMinistry((number, _) => FakeMinistry.Yes(number));
+        await using var site = await StartAsync(ministry);
+
+        var state = await WaitAsync(site, await StartCheckAsync(site, $"NIP;Konto\n{Pair.Nip};{Pair.Account}", ("confirm", confirm)));
+
+        ministry.Questions.Should().BeEmpty();
+        state.GetProperty("result").GetProperty("confirmations").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Check_WithConsent_ShowsTheAnswers()
+    {
+        await using var site = await StartAsync(new FakeMinistry((number, _) => number == 1 ? FakeMinistry.No(number) : FakeMinistry.Error(HttpStatusCode.TooManyRequests, "WL-191", "x")));
+        var second = OfficialSample.Pairs.Last(pair => Nip.TryParse(pair.Nip.Digits, out _) && BankAccount.TryParse(pair.Account.Digits, out _));
+
+        var id = await StartCheckAsync(site, $"NIP;Konto\n{Pair.Nip};{Pair.Account}\n{second.Nip};{second.Account}", ("confirm", "true"));
+        var result = (await WaitAsync(site, id)).GetProperty("result");
+
+        result.GetProperty("conflicting").GetInt32().Should().Be(1);
+        result.GetProperty("problems")[0].GetProperty("status").GetString().Should().Be("conflicting");
+        var confirmations = result.GetProperty("confirmations");
+        confirmations.GetProperty("asked").GetInt32().Should().Be(2);
+        confirmations.GetProperty("answered").GetInt32().Should().Be(1);
+        confirmations.GetProperty("reasons").EnumerateArray().Single().GetString().Should().Contain("po północy");
+        confirmations.GetProperty("savedIn").GetString().Should().StartWith(_folder["answers"]);
+    }
+
+    [Fact]
+    public async Task Check_CancelledWhileConfirming_StillGivesTheReport()
+    {
+        await using var site = await StartAsync(new FakeMinistry((number, _) => FakeMinistry.No(number)));
+        var id = await StartCheckAsync(site, $"NIP;Konto\n{string.Join('\n', ManyCorrectNips(500).Select(nip => $"{nip};{Pair.Account}"))}", ("confirm", "true"));
+        var progress = await WaitAsync(site, id, state => state.GetProperty("step").GetString() == "confirming" && state.GetProperty("percent").GetInt32() > 0);
+
+        await _browser.DeleteAsync(new Uri(site.Address, $"checks/{id}"), TestContext.Current.CancellationToken);
+        var state = await WaitAsync(site, id);
+
+        progress.GetProperty("percent").GetInt32().Should().BeLessThan(50);
+        state.GetProperty("step").GetString().Should().Be("done");
+        state.GetProperty("result").GetProperty("confirmations").GetProperty("answered").GetInt32().Should().BeInRange(1, 499);
+        (await GetAsync(site, $"checks/{id}/report")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Program_WithoutACommand_OpensThePageAndStopsWhenAsked()
     {
@@ -385,15 +435,23 @@ public sealed class LocalSiteTests : IDisposable
     private static (int Total, int Listed, int NotListed, int Invalid) Numbers(JsonElement result) =>
         (result.GetProperty("total").GetInt32(), result.GetProperty("listed").GetInt32(), result.GetProperty("notListed").GetInt32(), result.GetProperty("invalidData").GetInt32());
 
+    private static IEnumerable<string> ManyCorrectNips(int count) =>
+        Enumerable.Range(0, int.MaxValue).Select(i => $"{1234500000L + i}").Where(text => Nip.TryParse(text, out _)).Take(count);
+
     private static async Task<string?> MessageAsync(HttpResponseMessage answer) =>
         (await answer.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("message").GetString();
 
-    private Task<LocalSite> StartAsync(FakeServer? ministry = null, TimeProvider? clock = null)
+    private Task<LocalSite> StartAsync(HttpMessageHandler? ministry = null, TimeProvider? clock = null)
     {
         var options = new FlatFileOptions { CacheDirectory = _folder["lists"], RetryDelays = [] };
         var http = new HttpClient(ministry ?? new FakeServer(FakeServer.Sends(TestArchive.Create())));
+        var apiOptions = new MinistryApiOptions { Pause = TimeSpan.FromMilliseconds(20) };
+        var limit = new DailyLimit(_folder["api-usage.txt"], TimeProvider.System);
         return LocalSite.StartAsync(
-            new WhitelistStore(new FlatFileDownloader(http, options), options), clock ?? TimeProvider.System, TestContext.Current.CancellationToken);
+            new WhitelistStore(new FlatFileDownloader(http, options), options),
+            new Confirmer(new MinistryApi(http, limit, apiOptions), _folder["answers"], apiOptions, TimeProvider.System),
+            clock ?? TimeProvider.System,
+            TestContext.Current.CancellationToken);
     }
 
     private async Task<HttpResponseMessage> PostAsync(LocalSite site, string file, string date = SampleDay, params (string Name, string Value)[] choices)

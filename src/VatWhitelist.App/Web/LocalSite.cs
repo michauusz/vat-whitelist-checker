@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using VatWhitelist.App.Checking;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.App.Csv;
 using VatWhitelist.FlatFile;
 
@@ -47,21 +48,27 @@ internal sealed class LocalSite : IAsyncDisposable
 
     private readonly WebApplication _app;
     private readonly WhitelistStore _store;
+    private readonly Confirmer _confirmer;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<Guid, CheckJob> _checks = [];
     private int _lastNumber;
 
-    private LocalSite(WebApplication app, WhitelistStore store, TimeProvider clock)
+    private LocalSite(WebApplication app, WhitelistStore store, Confirmer confirmer, TimeProvider clock)
     {
         _app = app;
         _store = store;
+        _confirmer = confirmer;
         _clock = clock;
     }
 
     /// <summary>The address of the page, with the key.</summary>
     public Uri Address { get; private set; } = null!;
 
-    public static async Task<LocalSite> StartAsync(WhitelistStore store, TimeProvider clock, CancellationToken cancellationToken)
+    public static async Task<LocalSite> StartAsync(
+        WhitelistStore store,
+        Confirmer confirmer,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
     {
         // The empty builder reads no settings files and no environment variables, so nothing can open the page to the network.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -74,7 +81,7 @@ internal sealed class LocalSite : IAsyncDisposable
             options.AddServerHeader = false;
         });
 
-        var site = new LocalSite(builder.Build(), store, clock);
+        var site = new LocalSite(builder.Build(), store, confirmer, clock);
         var key = RandomNumberGenerator.GetHexString(32, lowercase: true);
         site.Map(key);
         await site._app.StartAsync(cancellationToken);
@@ -155,7 +162,7 @@ internal sealed class LocalSite : IAsyncDisposable
             await upload.CopyToAsync(content, context.RequestAborted);
             var file = PaymentFile.Read(content.ToArray(), Choice(form, "nipColumn"), Choice(form, "accountColumn"));
 
-            await context.Response.WriteAsJsonAsync(new { Id = Start(upload.FileName, file, date) }, Json);
+            await context.Response.WriteAsJsonAsync(new { Id = Start(upload.FileName, file, date, isConfirmed: form["confirm"] == "true") }, Json);
         }
         catch (ColumnChoiceException e)
         {
@@ -185,7 +192,7 @@ internal sealed class LocalSite : IAsyncDisposable
         return context.Response.WriteAsJsonAsync(new { Message = message }, Json);
     }
 
-    private Guid Start(string fileName, PaymentFile file, DateOnly date)
+    private Guid Start(string fileName, PaymentFile file, DateOnly date, bool isConfirmed)
     {
         // Reports are kept in memory, so the oldest ones make place for new ones. A check that is still running stays.
         var forgotten = _checks.Where(check => check.Value.Completion.IsCompleted)
@@ -197,7 +204,7 @@ internal sealed class LocalSite : IAsyncDisposable
         }
 
         var id = Guid.NewGuid();
-        _checks[id] = CheckJob.Start(Interlocked.Increment(ref _lastNumber), fileName, file, date, _store, _app.Lifetime.ApplicationStopping);
+        _checks[id] = CheckJob.Start(Interlocked.Increment(ref _lastNumber), fileName, file, date, _store, isConfirmed ? _confirmer : null, _app.Lifetime.ApplicationStopping);
         return id;
     }
 

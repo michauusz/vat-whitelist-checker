@@ -1,15 +1,16 @@
 using System.ComponentModel;
+using VatWhitelist.App.Confirming;
 using VatWhitelist.App.Web;
 using VatWhitelist.FlatFile;
 
 namespace VatWhitelist.App.CommandLine;
 
 /// <summary>Starts the page and keeps it working until the window is closed.</summary>
-internal sealed class OpenPageCommand(TextWriter output, WhitelistStore store, TimeProvider clock, Action<Uri> openBrowser)
+internal sealed class OpenPageCommand(TextWriter output, WhitelistStore store, Confirmer confirmer, TimeProvider clock, Action<Uri> openBrowser)
 {
     public async Task<int> RunAsync(bool shouldOpenBrowser, CancellationToken cancellationToken)
     {
-        await using var site = await LocalSite.StartAsync(store, clock, cancellationToken);
+        await using var site = await LocalSite.StartAsync(store, confirmer, clock, cancellationToken);
 
         output.WriteLine("Strona działa tylko na tym komputerze, pod adresem:");
         output.WriteLine($"  {site.Address}");
