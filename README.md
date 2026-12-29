@@ -142,7 +142,7 @@ Pushing a tag like `v0.1.0` runs the tests on Windows, builds the archive with [
 - [x] Downloading and indexing the daily file
 - [x] CSV input, report, command line
 - [x] Local web page
-- [ ] Release for Windows
+- [x] Release for Windows
 - [x] Optional confirmation through the official API
 
 This project is not affiliated with the Ministry of Finance.
