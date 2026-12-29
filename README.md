@@ -14,7 +14,7 @@ The Ministry also publishes the whole list every day as one file, made for bulk 
 
 - you give it a CSV file with tax numbers (NIP) and account numbers;
 - it tells you which accounts are on the list;
-- the numbers never leave your computer.
+- the numbers never leave your computer, unless you ask the Ministry for confirmations.
 
 ## Usage
 
@@ -38,6 +38,7 @@ The program reads the file, downloads the list for today (once a day) and writes
 |---|---|
 | `NA LIŚCIE` | The account is on the white list for this NIP. |
 | `BRAK NA LIŚCIE` | Both numbers are correct, but this pair is not on the list. |
+| `RÓŻNE ODPOWIEDZI` | The list and the Ministry's API disagree. Only with `--confirm`. |
 | `BŁĘDNE DANE` | A number is missing or has a typo, so there was nothing to look for. |
 
 Useful options:
@@ -45,10 +46,23 @@ Useful options:
 | Option | Meaning |
 |---|---|
 | `--date 2026-12-24` | Check for another day. The Ministry keeps lists for about 30 days. |
-| `--output raport.csv` | Where to write the report. |
+| `--output raport.csv` | Where to write the report. If the old one is opened during the check, the new one is saved as `raport-2.csv`. |
 | `--nip-column 2`, `--account-column "Rachunek odbiorcy"` | Which columns to use, by number or name, when the program cannot tell. |
+| `--confirm` | Ask the Ministry's API about every account and add its answers to the report. See below. |
 
-For scripts, the exit code is `0` when every account is listed, `2` when some payments need attention and `1` when the file could not be checked.
+For scripts, the exit code is `0` when every account is listed, `2` when some payments need attention or a confirmation is missing and `1` when the file could not be checked or the report could not be saved under the chosen name.
+
+### Confirmations from the Ministry
+
+The downloaded list says whether an account is on it, but only the Ministry's API gives a request identifier, which according to its documentation can prove to the tax office that the question was asked. With `--confirm`, or the checkbox on the page, the program also asks the API about every correct pair and writes the answer, the identifier and the time to the report.
+
+- **It sends the NIPs and account numbers to the Ministry.** This is why it is turned off by default.
+- It sends at most four requests a second and 4500 a day, counting the repeated ones. The official limit is 5000, and going over it can block the Ministry's search page too.
+- The Ministry counts requests by IP address, and the program counts them for one Windows user. When several people behind one address ask for confirmations, they can go over the limit together.
+- The API confirms only accounts of active VAT taxpayers.
+- When the API and the list give different answers, the result is `RÓŻNE ODPOWIEDZI`.
+- Every answer is saved at once in `potwierdzenia-YYYY-MM-DD.csv` in the data folder (`%LOCALAPPDATA%\vat-whitelist-checker`), so a crash or a closed window does not lose the identifiers received so far. **This file contains the NIPs and accounts, and the program never deletes it.**
+- A limit, a failure or an interruption with Ctrl+C or the button on the page leaves the rest intact: the report has the check from the list and the answers received so far.
 
 ### What files are accepted
 
@@ -83,7 +97,7 @@ Measured on a desktop computer with a fast connection, for the list of 2026-12-2
 ## What the result does not tell you
 
 - **"Not found" does not say why.** The file cannot tell a wrong account from a company that is not a VAT taxpayer.
-- **There is no official confirmation.** Only the Ministry's API returns a request identifier.
+- **The list itself is not an official confirmation.** Ask for one with `--confirm`.
 - The result is valid for one day, the date of the list.
 - This is not tax advice.
 
@@ -95,8 +109,10 @@ Measured on a desktop computer with a fast connection, for the list of 2026-12-2
 - **Typos are caught before the lookup.** NIP and account numbers have check digits, so a mistyped number is reported as invalid and not as "missing from the list".
 - **An unknown mask format stops the program.** Skipping it would silently report listed virtual accounts as missing.
 - **An incomplete list is never used.** A missing or empty section, an unexpected entry, a wrong checksum or a wrong date stops the program. Otherwise listed accounts would be reported as missing.
+- **Confirmations are added to the check and never replace it.** The list works without limits and without sending anything. An unknown answer of the API is neither a "yes" nor a "no".
+- **One place sends requests, and it guards the pace and the limit.** Every request, also a repeated one, waits for its turn and is counted right before it is sent. Counting whole files in advance looked simpler, but it lost the unused part after a failure and counted wrongly after midnight.
 - **The page has a secret address.** It listens only on `127.0.0.1`, but that is not enough: other users of a shared Windows server and scripts of other websites can reach it too. Every address therefore starts with a random key that changes with every start. Without it, the answer is always "not found".
-- **Payments stay in memory.** ASP.NET Core writes larger uploads to the temporary folder by default, and this is turned off. The file is forgotten right after the check, only the ten newest reports are kept until the program ends.
+- **Payments sent to the page stay in memory.** ASP.NET Core writes larger uploads to the temporary folder by default, and this is turned off. The file is forgotten right after the check, only the ten newest reports are kept until the program ends. The only exception are the answers of the Ministry, which the user has asked for.
 - **The page is plain HTML, CSS and JavaScript** built into the program. It loads nothing from the internet, and the browser is told to block everything that is not its own.
 - **Two checks share one download.** The second one waits and then finds the list on the disk. A list that is already there does not wait for anything.
 - **Refusals are not retried.** Server and network errors are retried twice. "Not found" and "too many requests" are final, because the answer will not change in a few seconds.
@@ -126,7 +142,7 @@ Pushing a tag like `v0.1.0` runs the tests on Windows, builds the archive with [
 - [x] CSV input, report, command line
 - [x] Local web page
 - [ ] Release for Windows
-- [ ] Optional confirmation through the official API
+- [x] Optional confirmation through the official API
 
 This project is not affiliated with the Ministry of Finance.
 

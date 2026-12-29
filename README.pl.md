@@ -2,7 +2,7 @@
 
 [English version](README.md)
 
-Program sprawdza wiele kont naraz na białej liście podatników VAT. Dajesz mu plik CSV z NIP-ami i numerami kont, a on mówi, których kont nie ma na liście. **NIP-y i konta nie opuszczają Twojego komputera.**
+Program sprawdza wiele kont naraz na białej liście podatników VAT. Dajesz mu plik CSV z NIP-ami i numerami kont, a on mówi, których kont nie ma na liście. **NIP-y i konta nie opuszczają Twojego komputera**, chyba że poprosisz ministerstwo o potwierdzenia.
 
 ![Wynik sprawdzenia ośmiu przelewów. Dane na obrazku są wymyślone.](docs/page.png)
 
@@ -41,9 +41,21 @@ Obok archiwum jest plik `.sha256` z sumą kontrolną. Możesz ją porównać z w
 |---|---|
 | **Na liście** | Konto jest na białej liście dla tego NIP-u. |
 | **Brak na liście** | Numery są poprawne, ale tej pary nie ma na liście. Lista nie mówi dlaczego: konto może być inne albo firma nie jest podatnikiem VAT. |
+| **Różne odpowiedzi** | Pobrana lista i ministerstwo odpowiadają inaczej. Sprawdź to konto w wyszukiwarce ministerstwa. Pojawia się tylko przy potwierdzeniach. |
 | **Błędne dane** | Brakuje numeru albo jest w nim literówka, więc nie było czego szukać. |
 
-Wynik dotyczy jednego dnia. Program nie daje identyfikatora zapytania, bo ma go tylko wyszukiwarka i API ministerstwa.
+Wynik dotyczy jednego dnia.
+
+## Potwierdzenia z ministerstwa
+
+Zaznacz „Poproś ministerstwo o potwierdzenia”, a w raporcie znajdziesz przy każdym koncie odpowiedź ministerstwa, identyfikator zapytania i jego datę. Według [dokumentacji ministerstwa](https://www.gov.pl/web/kas/api-wykazu-podatnikow-vat) identyfikator może potwierdzać przed organami podatkowymi, że zapytanie zostało zadane. Zachowaj więc raport.
+
+- **Program wysyła wtedy NIP-y i numery kont do ministerstwa.** Bez zaznaczenia niczego nie wysyła.
+- Wysyła najwyżej 4 zapytania na sekundę i 4500 dziennie, razem z ponowionymi. Większa liczba mogłaby zablokować do północy także wyszukiwarkę ministerstwa.
+- Ministerstwo liczy zapytania z całego adresu IP, a program tylko Twoje. Jeśli w firmie prosi o potwierdzenia kilka osób, razem mogą przekroczyć limit.
+- Ministerstwo potwierdza tylko konta czynnych podatników VAT.
+- Możesz przerwać w każdej chwili. Otrzymane już odpowiedzi zostają w raporcie.
+- Każda odpowiedź jest od razu zapisywana w pliku `potwierdzenia-RRRR-MM-DD.csv` w folderze `%LOCALAPPDATA%\vat-whitelist-checker`, więc nie przepadnie, nawet gdy zamkniesz program.
 
 ## Po co to sprawdzać
 
@@ -58,9 +70,10 @@ Są też wyjątki, np. niektóre konta banków. W razie wątpliwości zapytaj ks
 
 ## Prywatność
 
-- Program łączy się tylko z serwerem ministerstwa i tylko po to, żeby pobrać całą listę. Nie wysyła Twoich danych.
+- Program łączy się tylko z serwerem ministerstwa. Pobiera z niego całą listę, a dane z Twojego pliku wysyła tylko wtedy, gdy poprosisz o potwierdzenia.
 - Strona działa tylko na Twoim komputerze, pod adresem z losowym kluczem, który zmienia się przy każdym starcie.
-- Na dysku zostaje pięć ostatnich list, około 60 MB każda, w folderze `%LOCALAPPDATA%\vat-whitelist-checker`. Możesz go usunąć.
+- W folderze `%LOCALAPPDATA%\vat-whitelist-checker` zostaje pięć ostatnich list, około 60 MB każda.
+- Jeśli prosisz o potwierdzenia, zostają tam też odpowiedzi ministerstwa **z NIP-ami i numerami kont**. Program sam ich nie usuwa, bo to Twój dowód. Zanim usuniesz folder, skopiuj je.
 
 ## Dla programistów
 
